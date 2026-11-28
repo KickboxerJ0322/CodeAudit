@@ -32,3 +32,5 @@
 .web-check-row .badge{white-space:nowrap;flex-shrink:0}
 .check-pass{color:#a1e2ce;background:#173831}.check-review,.check-error{color:#ffcf9c;background:#3b2b24}
 .check-not_applicable,.check-not_tested{color:#b6c3d5;background:#252d3a}
+
+.zap-import{margin-top:24px;margin-bottom:40px}.zap-import input[type=file]{width:100%;max-width:100%;font-size:13px}.zap-results{max-height:650px;overflow:auto}.zap-results p{overflow-wrap:anywhere}.zap-import .actions{margin-bottom:12px}
