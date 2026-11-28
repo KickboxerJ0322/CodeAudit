@@ -40,7 +40,7 @@ def identify(src):
         return None
     path = u.path
     if host == "cdnjs.cloudflare.com":
-        m = re.fullmatch(r"/ajax/libs/([a-z]+)@?/" + "(" + VERSION + r")/(.+)", path)
+        m = re.fullmatch(r"/ajax/libs/([a-z]+|moment\.js)/" + "(" + VERSION + r")/(.+)", path)
     elif host == "cdn.jsdelivr.net":
         m = re.fullmatch(r"/npm/([a-z]+)@(" + VERSION + r")/(.+)", path)
     elif host == "unpkg.com":
@@ -55,7 +55,8 @@ def identify(src):
     if not m:
         return None
     package, version, filename = m.groups()
-    # cdnjs calls moment.js "moment.js" in some URLs; unsupported paths stay unknown.
+    if host == "cdnjs.cloudflare.com" and package == "moment.js":
+        package = "moment"
     if filename not in PACKAGE_FILES.get(package, set()):
         return None
     return package, version

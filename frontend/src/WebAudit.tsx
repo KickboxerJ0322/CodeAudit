@@ -162,7 +162,7 @@ export function LibraryResults({lookup}: {lookup?: LibraryLookup}) {
         {row.advisories.map(a => <div key={a.id} className="web-check-row"><div>
           <a href={'https://osv.dev/vulnerability/' + a.id} target="_blank" rel="noopener noreferrer">{a.id}</a>
           {a.cves.map(c => <p key={c}><a href={'https://www.cve.org/CVERecord?id=' + c} target="_blank" rel="noopener noreferrer">{c}</a> · <a href={'https://nvd.nist.gov/vuln/detail/' + c} target="_blank" rel="noopener noreferrer">NVD</a></p>)}
-          {!a.cves.length && <p className="muted">CVE別名は未登録</p>}
+          {!a.cves.length && <p className="muted">応答にCVE別名なし</p>}
         </div></div>)}
       </article>)}
     </>}
