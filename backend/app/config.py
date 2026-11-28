@@ -32,6 +32,10 @@ class Settings(BaseSettings):
     project: str = Field(default="jumpeicloud", validation_alias="GOOGLE_CLOUD_PROJECT")
     region: str = "asia-northeast1"
     job_name: str = "codeaudit-worker"
+    web_audit_enabled: bool = False
+    web_audit_allowed_hosts: str = ""
+    web_audit_database: str = "codeaudit-web"
+    web_audit_job_name: str = "codeaudit-web-worker"
     identity_salt: SecretStr = SecretStr("")
     basic_auth_password: SecretStr = SecretStr("")
     admin_reset_token: SecretStr = SecretStr("")

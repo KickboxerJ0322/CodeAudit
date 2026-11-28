@@ -1,0 +1,29 @@
+# Optional: deploy only after IAM, separate Firestore, and exact host allowlist review.
+apiVersion: run.googleapis.com/v1
+kind: Job
+metadata:
+  name: codeaudit-web-worker
+spec:
+  template:
+    spec:
+      taskCount: 1
+      parallelism: 1
+      template:
+        spec:
+          serviceAccountName: codeaudit-web-worker@jumpeicloud.iam.gserviceaccount.com
+          maxRetries: 0
+          timeoutSeconds: '90'
+          containers:
+            - image: asia-northeast1-docker.pkg.dev/jumpeicloud/codeaudit/web-worker:REPLACE_COMMIT_SHA
+              resources:
+                limits: {cpu: '1', memory: 512Mi}
+              env:
+                - {name: GOOGLE_CLOUD_PROJECT, value: jumpeicloud}
+                - {name: CODEAUDIT_STORE, value: firestore}
+                - {name: CODEAUDIT_WEB_AUDIT_DATABASE, value: codeaudit-web}
+                - {name: CODEAUDIT_WEB_AUDIT_ENABLED, value: 'false'}
+                - {name: CODEAUDIT_WEB_AUDIT_ALLOWED_HOSTS, value: ''}
+                - {name: CODEAUDIT_AI_ENABLED, value: 'false'}
+                - name: CODEAUDIT_IDENTITY_SALT
+                  valueFrom:
+                    secretKeyRef: {name: codeaudit-identity-salt, key: latest}

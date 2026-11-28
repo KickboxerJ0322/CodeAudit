@@ -1,0 +1,119 @@
+import { useEffect, useState } from 'react';
+
+type Challenge = { origin: string; ticket: string; content: string; expires_at: number; verification_url: string };
+type Ticket = { id: string; view_token: string; expires_at: number };
+type Finding = { rule_id: string; title: string; evidence: string; remediation: string; cwe: string; cwe_url: string };
+type Report = { origin: string; audited_at: string; http_status: number; tls_version: string | null; certificate_days_remaining: number | null; scope: string; limitations: string[]; findings: Finding[] };
+type Audit = { id: string; status: string; message: string; report: Report | null };
+const terminal = ['completed', 'partial', 'failed', 'rejected'];
+
+async function api<T>(path: string, options?: RequestInit): Promise<T> {
+  const response = await fetch(path, { ...options, signal: options?.signal ?? AbortSignal.timeout(20000) });
+  const data = await response.json();
+  if (!response.ok) throw new Error(typeof data.detail === 'string' ? data.detail : '操作を完了できませんでした。');
+  return data;
+}
+function save(blob: Blob, name: string) {
+  const url = URL.createObjectURL(blob);
+  const link = document.createElement('a'); link.href = url; link.download = name; link.click();
+  setTimeout(() => URL.revokeObjectURL(url), 1000);
+}
+export default function WebAudit() {
+  const [enabled, setEnabled] = useState<boolean>();
+  const [url, setUrl] = useState('');
+  const [challenge, setChallenge] = useState<Challenge>();
+  const [consent, setConsent] = useState(false);
+  const [ticket, setTicket] = useState<Ticket>();
+  const [audit, setAudit] = useState<Audit>();
+  const [busy, setBusy] = useState(false);
+  const [error, setError] = useState('');
+  useEffect(() => {
+    const controller = new AbortController();
+    api<{ enabled: boolean }>('/api/web/config', { signal: controller.signal })
+      .then(v => setEnabled(v.enabled)).catch(() => { if (!controller.signal.aborted) setEnabled(false); });
+    return () => controller.abort();
+  }, []);
+  useEffect(() => {
+    if (!ticket) return;
+    let stopped = false;
+    let timer: ReturnType<typeof setTimeout>;
+    const controller = new AbortController();
+    async function poll() {
+      if (!ticket) return;
+      try {
+        const value = await api<Audit>('/api/web/audits/' + ticket.id, {
+          headers: { 'X-CodeAudit-View-Token': ticket.view_token }, signal: controller.signal,
+        });
+        if (stopped) return;
+        setAudit(value);
+        if (!terminal.includes(value.status)) timer = setTimeout(poll, 3000);
+      } catch {
+        if (!stopped) setError('状態を取得できません。再読み込みすると閲覧権限を失います。');
+      }
+    }
+    void poll();
+    return () => { stopped = true; clearTimeout(timer); controller.abort(); };
+  }, [ticket]);
+  async function issue(e: React.FormEvent) {
+    e.preventDefault(); setBusy(true); setError(''); setChallenge(undefined); setConsent(false);
+    try {
+      const value = await api<Challenge>('/api/web/challenge', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ url: url.trim() }) });
+      setChallenge(value);
+    } catch (e) { setError(e instanceof Error ? e.message : '確認コードを発行できません。'); }
+    finally { setBusy(false); }
+  }
+  async function start() {
+    if (!challenge || !consent || busy || ticket) return;
+    setBusy(true); setError('');
+    try {
+      const value = await api<Ticket>('/api/web/audits', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ url: challenge.origin, ticket: challenge.ticket, authorized: consent }) });
+      setTicket(value); setAudit(undefined);
+    } catch (e) { setError(e instanceof Error ? e.message : '検査を開始できません。'); }
+    finally { setBusy(false); }
+  }
+  async function download(format: 'json' | 'jsonld') {
+    if (!ticket) return;
+    try {
+      const response = await fetch('/api/web/audits/' + ticket.id + '/download?format=' + format, { headers: { 'X-CodeAudit-View-Token': ticket.view_token }, signal: AbortSignal.timeout(20000) });
+      if (!response.ok) throw new Error();
+      save(await response.blob(), 'codeaudit-web.' + format);
+    } catch { setError('レポートを保存できませんでした。'); }
+  }
+  const report = audit?.report;
+  return <>
+    <section className="input-card">
+      <div className="eyebrow">WEB AUDIT · LIMITED HTTPS CHECK</div>
+      <h2>Webサイトの安全設定を確認</h2>
+      <p className="muted">管理者が事前登録し、確認ファイルを配置できるHTTPSサイトのみ対象です。確認ファイルとトップページの通常のGET通信（最大2回）だけを使用します。ログイン、巡回、フォーム送信、攻撃的な検査は行いません。</p>
+      {enabled !== true && <p role="status" className="notice">{enabled === undefined ? '受付状態を確認中…' : 'Web監査は現在停止中です。管理者による専用実行環境の準備が必要です。'}</p>}
+      {!ticket && <form onSubmit={issue}>
+        <label htmlFor="web-origin">検査対象のWebサイトURL</label>
+        <div className="input-row"><input id="web-origin" type="url" value={url} onChange={e => { setUrl(e.target.value); setChallenge(undefined); setConsent(false); setError(''); }} placeholder="https://example.com/" required maxLength={300} disabled={busy}/><button className="primary" disabled={enabled !== true || busy}>確認コードを発行</button></div>
+      </form>}
+      {!ticket && challenge && <div className="panel">
+        <h3>管理権限の確認</h3>
+        <p>確認ファイルをダウンロードし、次のURLで公開してください。GitHubに保存するだけでは認証されません。</p>
+        <p><code>{challenge.verification_url}</code></p>
+        <p><code>{challenge.content}</code></p>
+        <div className="actions"><button className="secondary" onClick={() => save(new Blob([challenge.content + '\n'], { type: 'text/plain;charset=utf-8' }), 'codeaudit-verification.txt')}>確認ファイルを保存 ↓</button></div>
+        <p className="muted">有効期限：{new Date(challenge.expires_at * 1000).toLocaleString('ja-JP', { timeZone: 'Asia/Tokyo' })} JST。画面を開いたまま配置してください。</p>
+        <label><input type="checkbox" checked={consent} onChange={e => setConsent(e.target.checked)}/> 管理者からこの範囲の検査について明示的な許可を得ています。</label>
+        <div className="actions"><button className="primary" disabled={!consent || busy || enabled !== true} onClick={() => void start()}>確認・限定検査開始 →</button></div>
+      </div>}
+      {ticket && <div role="status"><h3>{audit?.message ?? '検査を受け付けました'}</h3><p className="muted">結果は最大24時間・非公開です。再読み込みすると閲覧権限を失います。</p></div>}
+      {ticket && audit && terminal.includes(audit.status) && <button className="secondary" onClick={() => { setTicket(undefined); setAudit(undefined); setChallenge(undefined); setConsent(false); setError(''); }}>新しい検査</button>}
+      {error && <p role="alert" className="error">{error}</p>}
+    </section>
+    {report && <>
+      <section className="panel"><h2>Web監査レポート</h2><p><code>{report.origin}</code></p><p>HTTP {report.http_status} / {report.tls_version ?? 'TLS未確認'} / 証明書残日数：{report.certificate_days_remaining ?? '未確認'}</p><p className="muted">{report.scope} · {report.audited_at}</p>
+        <div className="actions"><button className="secondary" onClick={() => void download('json')}>JSON ↓</button><button className="secondary" onClick={() => void download('jsonld')}>JSON-LD ↓</button></div>
+      </section>
+      <section className="panel"><h2>設定確認の指摘：{report.findings.length}件</h2>
+        {!report.findings.length && <p>対象範囲に指摘はありません。安全性の保証ではありません。</p>}
+        {report.findings.map(f => <article className="panel" key={f.rule_id}><h3>{f.title}</h3><p>{f.evidence}</p><p>{f.remediation}</p><p>関連する弱点分類（参考）：<a href={f.cwe_url} target="_blank" rel="noopener noreferrer">{f.cwe}</a></p></article>)}
+        <h3>検査の限界</h3><ul>{report.limitations.map(v => <li key={v}>{v}</li>)}</ul>
+      </section>
+    </>}
+    <section className="bottom-grid"><article className="panel"><h2>検査範囲</h2><p>HTTPS証明書・TLS、HSTS、CSP、フレーム制御、nosniff、Cookie属性。対象ホストごと1日3回、サービス全体1日10回、同時1件（確認失敗も含む）。</p></article><article className="panel"><h2>LODとの関連付け</h2><p>設定上の指摘をCWEへの参照とともに出力します。CWEは参考分類であり、CVEや悪用可能性を証明するものではありません。</p><p className="muted">初期版：ZAP・Gemini・CVE照合・外部ページ巡回は未実装です。</p></article></section>
+  </>;
+}

@@ -13,7 +13,7 @@ if not re.fullmatch(r'[a-z][a-z0-9-]{4,28}[a-z0-9]', args.project) or not re.ful
     parser.error('project/region/sha invalid')
 output = Path(args.output)
 output.mkdir(parents=True, exist_ok=True)
-for name in ['service.yaml', 'job.yaml']:
+for name in ['service.yaml', 'job.yaml', 'web-job.yaml']:
     text = (Path(__file__).parent / name).read_text(encoding='utf-8')
     text = text.replace('jumpeicloud', args.project).replace('asia-northeast1', args.region).replace('REPLACE_COMMIT_SHA', args.sha)
     (output / name).write_text(text, encoding='utf-8')

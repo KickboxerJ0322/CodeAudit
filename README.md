@@ -140,3 +140,8 @@ mainへの更新でGitHub Actionsのテストが成功すると、自動デプ�
 ## ライセンス
 
 CodeAudit自身はMITです。第三者のライブラリ、解析ツール、ルール、脆弱性DBには、それぞれのライセンスが適用されます。Semgrepの実行本体を配布する場合はLGPLの条件を確認してください。外部Registryルールは同梱せず、CodeAudit自身のMITルールを使っています。
+
+
+## WEB AUDIT（初期版）
+
+CODE AUDIT / WEB AUDIT のタブを追加。Web監査は既定で停止し、専用Cloud Run Jobと専用Firestore、管理者の許可ホスト設定、確認用ファイルの照合が必要です。HTTPSトップページの安全設定だけを低負荷で確認し、CWE参照付きJSON・JSON-LDを非公開で出力します。ZAP、Gemini、能動的検査は未実装です。詳細は [WebAuditの安全設計・導入手順](docs/web-audit.md) を参照してください。
