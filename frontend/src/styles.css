@@ -14,3 +14,13 @@
 /* Keep home cards top-aligned and sized to their own content. */
 .bottom-grid{align-items:start}
 .bottom-grid>.panel+.panel{margin-top:0}
+
+/* Audit navigation: one flat light-blue selected state; no text-selection patch. */
+.audit-modes{gap:10px}
+.audit-mode{appearance:none;border:1px solid #364760;border-radius:8px;background:#172335;color:#bed4f5;padding:12px 24px;font-size:15px;font-weight:650;line-height:1.5;min-height:50px;white-space:nowrap;user-select:none;-webkit-user-select:none}
+.audit-mode[aria-pressed="true"]{background:#8bcfff;border-color:#b7e4ff;color:#0d2135}
+.audit-mode[aria-pressed="false"]:hover{background:#203452}
+.audit-mode[aria-pressed="true"]::selection{background:#8bcfff;color:#0d2135}
+.web-audit-info{margin-top:24px}
+.web-audit-info h2{margin-top:8px}
+@media(max-width:700px){.audit-mode{padding:10px 16px;min-height:44px;font-size:13px}}

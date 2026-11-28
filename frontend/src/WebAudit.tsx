@@ -82,9 +82,6 @@ export default function WebAudit() {
   const report = audit?.report;
   return <>
     <section className="input-card">
-      <div className="eyebrow">WEB AUDIT · LIMITED HTTPS CHECK</div>
-      <h2>Webサイトの安全設定を確認</h2>
-      <p className="muted">管理者が事前登録し、確認ファイルを配置できるHTTPSサイトのみ対象です。確認ファイルとトップページの通常のGET通信（最大2回）だけを使用します。ログイン、巡回、フォーム送信、攻撃的な検査は行いません。</p>
       {enabled !== true && <p role="status" className="notice">{enabled === undefined ? '受付状態を確認中…' : 'Web監査は現在停止中です。管理者による専用実行環境の準備が必要です。'}</p>}
       {!ticket && <form onSubmit={issue}>
         <label htmlFor="web-origin">検査対象のWebサイトURL</label>
@@ -116,4 +113,15 @@ export default function WebAudit() {
     </>}
     <section className="bottom-grid"><article className="panel"><h2>検査範囲</h2><p>HTTPS証明書・TLS、HSTS、CSP、フレーム制御、nosniff、Cookie属性。対象ホストごと1日3回、サービス全体1日10回、同時1件（確認失敗も含む）。</p></article><article className="panel"><h2>LODとの関連付け</h2><p>設定上の指摘をCWEへの参照とともに出力します。CWEは参考分類であり、CVEや悪用可能性を証明するものではありません。</p><p className="muted">初期版：ZAP・Gemini・CVE照合・外部ページ巡回は未実装です。</p></article></section>
   </>;
+}
+
+/** The full scope is available in INFO; consent and admission checks remain in WebAudit. */
+export function WebAuditInfo() {
+  return <section className="panel web-audit-info">
+    <div className="eyebrow">WEB AUDIT · LIMITED HTTPS CHECK</div>
+    <h2>Webサイトの安全設定を確認</h2>
+    <p>管理者が事前登録し、確認ファイルを配置できるHTTPSサイトのみ対象です。確認ファイルとトップページの通常のGET通信（最大2回）だけを使用します。ログイン、巡回、フォーム送信、攻撃的な検査は行いません。</p>
+    <p>対象サイトの管理者から検査範囲について明示的な許可を得てください。管理権限の確認は法的・契約上の許可を保証しません。</p>
+    <p className="muted">結果は非公開・最大24時間です。必要な結果はJSONまたはJSON-LDで保存してください。</p>
+  </section>;
 }
