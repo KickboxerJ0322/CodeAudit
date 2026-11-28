@@ -2,6 +2,7 @@
 from html.parser import HTMLParser
 import re
 from urllib.parse import urlsplit
+from app.web_libraries import identify, MAX_PACKAGES
 
 MAX_HTML_BYTES = 256 * 1024
 REFERENCES = {
@@ -23,6 +24,8 @@ class Observations(HTMLParser):
         self.http_forms = 0
         self.external_scripts = 0
         self.no_integrity = 0
+        self.library_candidates = set()
+        self.library_candidates_truncated = False
 
     def handle_starttag(self, tag, attrs):
         # First occurrence as in HTML parsing. Never retain attributes on the report.
@@ -30,6 +33,13 @@ class Observations(HTMLParser):
         for name, value in attrs:
             values.setdefault(name, (value or "").strip())
         src = values.get("src", "")
+        if tag == "script":
+            candidate = identify(src)
+            if candidate and candidate not in self.library_candidates:
+                if len(self.library_candidates) < MAX_PACKAGES:
+                    self.library_candidates.add(candidate)
+                else:
+                    self.library_candidates_truncated = True
         resource = src if tag in SRC_TAGS else ""
         if tag == "link" and "stylesheet" in values.get("rel", "").lower().split():
             resource = values.get("href", "")
@@ -65,7 +75,9 @@ def analyze_html(body, host):
         return {"state": "not_tested", "evidence": "HTMLを安全に解析できません"}
     return {"state": "pass", "evidence": f"HTML {len(body)} バイトを静的解析（実行・追加取得なし）",
             "http_resources": parser.http_resources, "http_forms": parser.http_forms,
-            "external_scripts": parser.external_scripts, "no_integrity": parser.no_integrity}
+            "external_scripts": parser.external_scripts, "no_integrity": parser.no_integrity,
+            "library_candidates": [{"package": p, "version": v} for p, v in sorted(parser.library_candidates)],
+            "library_candidates_truncated": parser.library_candidates_truncated}
 
 
 def read_html(response, host):

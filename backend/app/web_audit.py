@@ -12,11 +12,12 @@ import ssl
 import time
 from urllib.parse import urlsplit
 from app.web_html import read_html, checks as html_checks
+from app.web_libraries import enrich, query_osv, lod_parts
 
 VERIFY_PATH = "/.well-known/codeaudit-verification.txt"
 HOST_PATTERN = re.compile(r"(?=.{1,253}$)(?:[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?\.)+[a-z](?:[a-z0-9-]{0,61}[a-z0-9])?")
 MAX_CHALLENGE_AGE = 86400
-SCOPE_VERSION = "https-root-html-1"
+SCOPE_VERSION = "https-root-osv-1"
 
 
 class WebAuditError(Exception):
@@ -157,7 +158,7 @@ RULES = {
 }
 
 
-RULESET_VERSION = "https-root-1.2"
+RULESET_VERSION = "https-root-1.3"
 CHECK_NAMES = {
     "verification": "管理権限の確認", "https": "HTTPS・証明書検証", "tls": "TLS接続",
     "certificate": "証明書有効残日数", "http": "HTTP応答",
@@ -184,7 +185,8 @@ def evaluate(status, headers, tls, not_after, html=None):
               "certificate_days_remaining": None, "findings": [], "checks": [], "ruleset_version": RULESET_VERSION, "scope": "HTTPS GET / の応答ヘッダー・限定HTML静的解析",
               "limitations": ["他のページ・ログイン後の通信・JavaScript実行やファイル取得は未検査",
                               "HTMLはUTF-8・非圧縮・256KiB以下のみ。明示的な参照だけを観測し、DOM実行・CSS・srcset等は対象外",
-                              "ZAP、アクティブ検査、Gemini、CVE照合は未実施",
+                              "ZAP自動検査、アクティブ検査、Geminiは未実施",
+                              "OSV照合は対応CDNの明示バージョン候補のみ（最大3件）。ファイル実体・利用状況・悪用可能性は未確認",
                               "設定の指摘は悪用可能性の証明ではありません"]}
     if not_after:
         try:
@@ -206,6 +208,8 @@ def evaluate(status, headers, tls, not_after, html=None):
     record("html", html["state"], html["evidence"])
     checks.extend(html_checks(html))
     result["html_state"] = html["state"]
+    result["library_candidates"] = html.get("library_candidates", [])
+    result["library_candidates_truncated"] = html.get("library_candidates_truncated", False)
     by_name = {}
     for name, value in headers:
         by_name.setdefault(name.lower(), []).append(value)
@@ -254,20 +258,21 @@ def evaluate(status, headers, tls, not_after, html=None):
     return result
 
 
-def inspect(origin, expected, fetcher=fetch_https, pause=time.sleep):
+def inspect(origin, expected, fetcher=fetch_https, pause=time.sleep, query=query_osv):
     body = fetcher(origin, VERIFY_PATH, verification=True)
     if not hmac.compare_digest(body.rstrip(b"\r\n"), expected.encode("ascii")):
         raise WebAuditError("確認ファイルの内容が一致しません")
     pause(1)
     result = evaluate(*fetcher(origin, "/"))
     result["checks"].insert(0, observation("verification", "pass", "指定確認ファイルの一致を確認"))
-    return result
+    return enrich(result, query=query)
 
 
 def as_jsonld(report):
     # Private export: use global CWE URLs; no claim of verified vulnerability.
     audit_id = "urn:codeaudit:web:" + report["audit_id"]
-    document = {"@context": {"schema": "https://schema.org/", "dct": "http://purl.org/dc/terms/"},
+    document = {"@context": {"schema": "https://schema.org/", "dct": "http://purl.org/dc/terms/", "prov": "http://www.w3.org/ns/prov#",
+                         "ca": "https://codeaudit-331230486346.asia-northeast1.run.app/vocab#"},
             "@id": audit_id, "@type": "schema:Report", "schema:name": "CodeAudit WebAudit",
             "schema:about": {"@id": report["origin"]}, "schema:dateCreated": report["audited_at"],
             "schema:description": report["scope"], "schema:hasPart": [
@@ -285,4 +290,5 @@ def as_jsonld(report):
              "schema:value": c["state"], "schema:description": c["evidence"],
              **({"dct:references": {"@id": c.get("cwe_url") or c["reference_url"]}} if "cwe_url" in c or "reference_url" in c else {})}
             for c in report["checks"])
+    document["schema:hasPart"].extend(lod_parts(report, audit_id))
     return document
