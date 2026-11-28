@@ -24,3 +24,11 @@
 .web-audit-info{margin-top:24px}
 .web-audit-info h2{margin-top:8px}
 @media(max-width:700px){.audit-mode{padding:10px 16px;min-height:44px;font-size:13px}}
+
+.web-check-summary{display:flex;flex-wrap:wrap;gap:12px;margin:16px 0;font-size:13px;color:#b4c5e2}
+.web-check-summary span{border:1px solid #2c3c50;border-radius:7px;padding:6px 12px}
+.web-check-row{display:flex;justify-content:space-between;align-items:flex-start;gap:14px;padding:12px 0;border-top:1px solid #293447}
+.web-check-row p{margin:3px 0;overflow-wrap:anywhere}
+.web-check-row .badge{white-space:nowrap;flex-shrink:0}
+.check-pass{color:#a1e2ce;background:#173831}.check-review,.check-error{color:#ffcf9c;background:#3b2b24}
+.check-not_applicable,.check-not_tested{color:#b6c3d5;background:#252d3a}

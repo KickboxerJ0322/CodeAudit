@@ -155,10 +155,31 @@ RULES = {
 }
 
 
+RULESET_VERSION = "https-headers-1.1"
+CHECK_NAMES = {
+    "verification": "管理権限の確認", "https": "HTTPS・証明書検証", "tls": "TLS接続",
+    "certificate": "証明書有効残日数", "http": "HTTP応答",
+    "hsts": "HSTS", "nosniff": "X-Content-Type-Options",
+    "frame": "フレーム埋め込み制御", "csp": "Content Security Policy",
+    "cookie_secure": "Cookie Secure", "cookie_httponly": "Cookie HttpOnly",
+    "cookie_samesite": "Cookie SameSite", "zap": "ZAP", "gemini": "Gemini",
+    "cve": "CVE照合", "html": "HTML・JavaScript",
+}
+
+
+def observation(key, state, evidence):
+    row = {"rule_id": key, "name": CHECK_NAMES[key], "state": state, "evidence": evidence}
+    if key in RULES:
+        cwe = RULES[key][1]
+        row.update(cwe="CWE-" + str(cwe), cwe_url=f"https://cwe.mitre.org/data/definitions/{cwe}.html",
+                   relation="related_weakness", mapping_method="CodeAudit rule mapping")
+    return row
+
+
 def evaluate(status, headers, tls, not_after):
     # These are observations / review recommendations, not proven vulnerabilities.
     result = {"http_status": status, "tls_version": tls if tls in ("TLSv1.2", "TLSv1.3") else None,
-              "certificate_days_remaining": None, "findings": [], "scope": "HTTPS GET / の応答ヘッダーのみ",
+              "certificate_days_remaining": None, "findings": [], "checks": [], "ruleset_version": RULESET_VERSION, "scope": "HTTPS GET / の応答ヘッダーのみ",
               "limitations": ["他のページ・ログイン後の通信・本文・JavaScriptは未検査",
                               "ZAP、アクティブ検査、Gemini、CVE照合は未実施",
                               "設定の指摘は悪用可能性の証明ではありません"]}
@@ -167,10 +188,22 @@ def evaluate(status, headers, tls, not_after):
             result["certificate_days_remaining"] = int((ssl.cert_time_to_seconds(not_after) - time.time()) // 86400)
         except (ValueError, OverflowError):
             pass
+    checks = result["checks"]
+    def record(key, state, evidence):
+        checks.append(observation(key, state, evidence))
+    record("https", "pass", "HTTPS接続時の証明書チェーン・ホスト名検証に成功")
+    record("tls", "pass" if result["tls_version"] else "not_tested", result["tls_version"] or "接続プロトコルを記録できません")
+    days = result["certificate_days_remaining"]
+    record("certificate", "not_tested" if days is None else "review" if days < 14 else "pass",
+           "残日数未記録" if days is None else f"残日数 {days} 日（14日未満は更新確認）")
+    record("http", "pass" if 200 <= status < 300 else "review", f"HTTP {status}（リダイレクト追跡なし）")
+    for key in ("zap", "gemini", "cve", "html"):
+        record(key, "not_tested", "今回の検査範囲外")
     by_name = {}
     for name, value in headers:
         by_name.setdefault(name.lower(), []).append(value)
     def add(key, evidence):
+        record(key, "review", evidence)
         title, cwe, remediation = RULES[key]
         result["findings"].append({"rule_id": key, "title": title, "category": "configuration",
                                    "evidence": evidence, "remediation": remediation,
@@ -178,16 +211,26 @@ def evaluate(status, headers, tls, not_after):
                                    "relation": "related_weakness", "mapping_method": "CodeAudit rule mapping"})
     if not 200 <= status < 300:
         result["limitations"].append("成功応答ではないためヘッダー評価を実施しません")
+        for key in RULES:
+            record(key, "not_tested", "成功応答でないため評価対象外")
         return result
     if not any(re.search(r"(?:^|;)\s*max-age\s*=\s*[1-9]\d*\s*(?:;|$)", v, re.I) for v in by_name.get("strict-transport-security", [])):
         add("hsts", "正のmax-ageを持つHSTSを確認できません")
+    else:
+        record("hsts", "pass", "正のmax-ageを持つHSTSを確認（有効期間の十分性は未評価）")
     if not any(v.strip().lower() == "nosniff" for v in by_name.get("x-content-type-options", [])):
         add("nosniff", "nosniffを確認できません")
+    else:
+        record("nosniff", "pass", "nosniffを確認")
     csp = [v for v in by_name.get("content-security-policy", []) if v.strip()]
     if not csp:
         add("csp", "強制CSPヘッダーがありません")
+    else:
+        record("csp", "pass", "強制CSPヘッダーあり（ポリシー内容の安全性は未評価）")
     if not any(re.search(r"(?:^|;)\s*frame-ancestors\s+\S", v, re.I) for v in csp) and not any(v.strip().upper() in ("DENY", "SAMEORIGIN") for v in by_name.get("x-frame-options", [])):
         add("frame", "フレーム制御用のヘッダーを確認できません")
+    else:
+        record("frame", "pass", "フレーム制御ヘッダーあり（具体的な許可範囲は未評価）")
     cookies = by_name.get("set-cookie", [])
     for key, attribute in (("cookie_secure", "secure"), ("cookie_httponly", "httponly"), ("cookie_samesite", "samesite")):
         missing = 0
@@ -197,6 +240,10 @@ def evaluate(status, headers, tls, not_after):
                 missing += 1
         if missing:
             add(key, f"応答Cookie {len(cookies)}件中 {missing}件で属性なし（機密性は未判定）")
+        elif cookies:
+            record(key, "pass", f"応答Cookie {len(cookies)}件に属性あり（値・用途の適切性は未評価）")
+        else:
+            record(key, "not_applicable", "今回の応答にSet-Cookieなし")
     return result
 
 
@@ -205,13 +252,15 @@ def inspect(origin, expected, fetcher=fetch_https, pause=time.sleep):
     if not hmac.compare_digest(body.rstrip(b"\r\n"), expected.encode("ascii")):
         raise WebAuditError("確認ファイルの内容が一致しません")
     pause(1)
-    return evaluate(*fetcher(origin, "/"))
+    result = evaluate(*fetcher(origin, "/"))
+    result["checks"].insert(0, observation("verification", "pass", "指定確認ファイルの一致を確認"))
+    return result
 
 
 def as_jsonld(report):
     # Private export: use global CWE URLs; no claim of verified vulnerability.
     audit_id = "urn:codeaudit:web:" + report["audit_id"]
-    return {"@context": {"schema": "https://schema.org/", "dct": "http://purl.org/dc/terms/"},
+    document = {"@context": {"schema": "https://schema.org/", "dct": "http://purl.org/dc/terms/"},
             "@id": audit_id, "@type": "schema:Report", "schema:name": "CodeAudit WebAudit",
             "schema:about": {"@id": report["origin"]}, "schema:dateCreated": report["audited_at"],
             "schema:description": report["scope"], "schema:hasPart": [
@@ -219,3 +268,14 @@ def as_jsonld(report):
                  "schema:name": f["title"], "schema:description": f["evidence"],
                  "dct:references": {"@id": f["cwe_url"]}, "schema:text": f["remediation"]}
                 for f in report["findings"]]}
+
+    # Older reports lack checks: never synthesize successful observations.
+    if "checks" in report:
+        document["schema:version"] = report.get("ruleset_version", "unknown")
+        document["schema:hasPart"].extend(
+            {"@id": audit_id + ":check:" + c["rule_id"], "@type": "schema:PropertyValue",
+             "schema:propertyID": c["rule_id"], "schema:name": c["name"],
+             "schema:value": c["state"], "schema:description": c["evidence"],
+             **({"dct:references": {"@id": c["cwe_url"]}} if "cwe_url" in c else {})}
+            for c in report["checks"])
+    return document

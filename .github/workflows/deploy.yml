@@ -34,7 +34,7 @@ jobs:
       PROJECT_ID: ${{ vars.GCP_PROJECT_ID || 'jumpeicloud' }}
       REGION: ${{ vars.GCP_REGION || 'asia-northeast1' }}
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v5
         with:
           ref: ${{ github.event_name == 'workflow_run' && github.event.workflow_run.head_sha || github.sha }}
       - name: Resolve verified revision
@@ -47,10 +47,12 @@ jobs:
       - name: Test and build on Google Cloud
         run: |
           gcloud builds submit --no-source --config cloudbuild.yaml --project "$PROJECT_ID" --region "$REGION" --service-account "projects/$PROJECT_ID/serviceAccounts/codeaudit-builder@$PROJECT_ID.iam.gserviceaccount.com" --substitutions "_REGION=$REGION,_COMMIT_SHA=$DEPLOY_SHA"
-      - uses: actions/setup-python@v5
+      - uses: actions/setup-python@v6
         with: {python-version: '3.12'}
       - run: python deploy/render.py --project "$PROJECT_ID" --region "$REGION" --sha "$DEPLOY_SHA"
-      - name: Deploy worker and API (private by default, intake closed)
+      - name: Prepare existing WebAudit job and preserve approved settings
+        run: python deploy/preserve_web.py --project "$PROJECT_ID" --region "$REGION" --sha "$DEPLOY_SHA" --service-yaml artifacts/deploy/service.yaml
+      - name: Deploy worker and API
         run: |
           gcloud run jobs replace artifacts/deploy/job.yaml --project "$PROJECT_ID" --region "$REGION"
           gcloud run services replace artifacts/deploy/service.yaml --project "$PROJECT_ID" --region "$REGION"
