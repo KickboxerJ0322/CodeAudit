@@ -5,7 +5,9 @@ type Challenge = { origin: string; ticket: string; content: string; expires_at: 
 type Ticket = { id: string; view_token: string; expires_at: number };
 type Finding = { rule_id: string; title: string; evidence: string; remediation: string; cwe: string; cwe_url: string };
 type Check = { rule_id: string; name: string; state: 'pass' | 'review' | 'not_applicable' | 'not_tested' | 'error'; evidence: string; cwe?: string; cwe_url?: string; reference_url?: string };
-type Report = { checks?: Check[]; ruleset_version?: string; origin: string; audited_at: string; http_status: number; tls_version: string | null; certificate_days_remaining: number | null; scope: string; limitations: string[]; findings: Finding[] };
+type LibraryRow = { package: string; version: string; purl: string; state: string; queried_at: string; advisories: { id: string; cves: string[] }[] };
+type LibraryLookup = { packages: LibraryRow[]; incomplete: boolean; truncated: boolean };
+type Report = { library_lookup?: LibraryLookup; checks?: Check[]; ruleset_version?: string; origin: string; audited_at: string; http_status: number; tls_version: string | null; certificate_days_remaining: number | null; scope: string; limitations: string[]; findings: Finding[] };
 type Audit = { id: string; status: string; message: string; report: Report | null };
 const terminal = ['completed', 'partial', 'failed', 'rejected'];
 
@@ -68,7 +70,7 @@ export default function WebAudit() {
     if (!challenge || !consent || busy || ticket) return;
     setBusy(true); setError('');
     try {
-      const value = await api<Ticket>('/api/web/audits', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ url: challenge.origin, ticket: challenge.ticket, authorized: consent, scope_version: "https-root-html-1" }) });
+      const value = await api<Ticket>('/api/web/audits', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ url: challenge.origin, ticket: challenge.ticket, authorized: consent, scope_version: "https-root-osv-1" }) });
       setTicket(value); setAudit(undefined);
     } catch (e) { setError(e instanceof Error ? e.message : '検査を開始できません。'); }
     finally { setBusy(false); }
@@ -96,7 +98,7 @@ export default function WebAudit() {
         <p><code>{challenge.content}</code></p>
         <div className="actions"><button className="secondary" onClick={() => save(new Blob([challenge.content + '\n'], { type: 'text/plain;charset=utf-8' }), 'codeaudit-verification.txt')}>確認ファイルを保存 ↓</button></div>
         <p className="muted">有効期限：{new Date(challenge.expires_at * 1000).toLocaleString('ja-JP', { timeZone: 'Asia/Tokyo' })} JST。画面を開いたまま配置してください。</p>
-        <label><input type="checkbox" checked={consent} onChange={e => setConsent(e.target.checked)}/> 管理者からトップページの応答ヘッダー・限定HTML静的解析について明示的な許可を得ています。</label>
+        <label><input type="checkbox" checked={consent} onChange={e => setConsent(e.target.checked)}/> 管理者から応答ヘッダー・限定HTML静的解析・OSVへのライブラリ名とバージョンの照会について明示的な許可を得ています。</label>
         <div className="actions"><button className="primary" disabled={!consent || busy || enabled !== true} onClick={() => void start()}>確認・限定検査開始 →</button></div>
       </div>}
       {ticket && <div role="status"><h3>{audit?.message ?? '検査を受け付けました'}</h3><p className="muted">結果は最大24時間・非公開です。再読み込みすると閲覧権限を失います。</p></div>}
@@ -108,13 +110,14 @@ export default function WebAudit() {
         <div className="actions"><button className="secondary" onClick={() => void download('json')}>JSON ↓</button><button className="secondary" onClick={() => void download('jsonld')}>JSON-LD ↓</button></div>
       </section>
       <WebCheckResults checks={report.checks} version={report.ruleset_version}/>
+      <LibraryResults lookup={report.library_lookup}/>
       <section className="panel"><h2>設定確認の指摘：{report.findings.length}件</h2>
         {!report.findings.length && <p>{audit?.status === 'partial' ? '部分検査のため指摘の有無を十分に判断できません。' : 'ヘッダーの設定指摘はありません。HTMLの要確認項目は個別判定をご確認ください。安全性の保証ではありません。'}</p>}
         {report.findings.map(f => <article className="panel" key={f.rule_id}><h3>{f.title}</h3><p>{f.evidence}</p><p>{f.remediation}</p><p>関連する弱点分類（参考）：<a href={f.cwe_url} target="_blank" rel="noopener noreferrer">{f.cwe}</a></p></article>)}
         <h3>検査の限界</h3><ul>{report.limitations.map(v => <li key={v}>{v}</li>)}</ul>
       </section>
     </>}
-    <section className="bottom-grid"><article className="panel"><h2>検査範囲</h2><p>HTTPS証明書・TLS、HSTS、CSP、フレーム制御、nosniff、Cookie属性、限定HTML静的解析。対象ホストごと1日3回、サービス全体1日10回、同時1件（確認失敗も含む）。</p></article><article className="panel"><h2>LODとの関連付け</h2><p>設定上の指摘をCWEへの参照とともに出力します。CWEは参考分類であり、CVEや悪用可能性を証明するものではありません。</p><p className="muted">ZAPレポートの読み込みに対応。限定HTML解析に対応。自動ZAP検査・Gemini・CVE照合・外部ページ巡回は未実装です。</p></article></section>
+    <section className="bottom-grid"><article className="panel"><h2>検査範囲</h2><p>HTTPS証明書・TLS、HSTS、CSP、フレーム制御、nosniff、Cookie属性、限定HTML静的解析。対象ホストごと1日3回、サービス全体1日10回、同時1件（確認失敗も含む）。</p></article><article className="panel"><h2>LODとの関連付け</h2><p>設定上の指摘をCWEへの参照とともに出力します。CWEは参考分類であり、CVEや悪用可能性を証明するものではありません。</p><p className="muted">ZAPレポートの読み込みに対応。限定HTML解析とOSVの公開アドバイザリ照合に対応。自動ZAP検査・Gemini・外部ページ巡回は未実装です。</p></article></section>
     <ZapImport />
   </>;
 }
@@ -124,7 +127,7 @@ export function WebAuditInfo() {
   return <section className="panel web-audit-info">
     <div className="eyebrow">WEB AUDIT · LIMITED HTTPS CHECK</div>
     <h2>Webサイトの安全設定を確認</h2>
-    <p>管理者が事前登録し、確認ファイルを配置できるHTTPSサイトのみ対象です。確認ファイルとトップページの通常のGET通信（最大2回）だけを使用します。ログイン、巡回、フォーム送信、攻撃的な検査は行いません。トップページのHTMLは最大256KiBを静的解析し、本文・参照URL・スクリプトは保存しません。</p>
+    <p>管理者が事前登録し、確認ファイルを配置できるHTTPSサイトのみ対象です。確認ファイルとトップページの通常のGET通信（最大2回）だけを使用します。ログイン、巡回、フォーム送信、攻撃的な検査は行いません。トップページのHTMLは最大256KiBを静的解析し、本文・参照URL・スクリプトは保存しません。対応CDNのライブラリ名と明示バージョンのみ最大3件をOSV公開APIへ送信します。サイトURLは送信しません。</p>
     <p>対象サイトの管理者から検査範囲について明示的な許可を得てください。管理権限の確認は法的・契約上の許可を保証しません。</p>
     <p className="muted">結果は非公開・最大24時間です。必要な結果はJSONまたはJSON-LDで保存してください。</p>
     <p>ZAP IMPORTは別途取得したTraditional JSONをブラウザ内で処理する機能です。自動検査や対象への接続は行いません。対応するパッシブ検査ルールだけを公式CWE対応表に接続し、未検証の取込結果として出力します。</p>
@@ -139,8 +142,29 @@ export function WebCheckResults({ checks, version }: { checks?: Check[]; version
     <p className="muted">判定ルール：{version ?? '未記録'}。確認済みは指定条件を満たしたという意味で、安全性を保証するものではありません。</p>
     <div className="web-check-summary">{(Object.keys(checkLabels) as Check['state'][]).map(state => <span key={state}><strong>{checks.filter(c => c.state === state).length}</strong> {checkLabels[state]}</span>)}</div>
     <div className="web-check-list">{checks.map(c => <article key={c.rule_id} className="web-check-row">
-      <div><strong>{c.name}</strong><p className="muted">{c.evidence}</p>{c.reference_url && <small><a className="code-link" href={c.reference_url} target="_blank" rel="noopener noreferrer">参考資料（MDN）</a></small>}{c.cwe_url && <small>参考分類：<a className="code-link" href={c.cwe_url} target="_blank" rel="noopener noreferrer">{c.cwe}</a></small>}</div>
+      <div><strong>{c.name}</strong><p className="muted">{c.evidence}</p>{c.reference_url && <small><a className="code-link" href={c.reference_url} target="_blank" rel="noopener noreferrer">参考資料</a></small>}{c.cwe_url && <small>参考分類：<a className="code-link" href={c.cwe_url} target="_blank" rel="noopener noreferrer">{c.cwe}</a></small>}</div>
       <span className={'badge check-' + c.state}>{checkLabels[c.state] ?? '未記録'}</span>
     </article>)}</div>
+  </section>;
+}
+
+const libraryStates: Record<string, string> = {match: '一致候補あり', no_match: '一致なし', partial: '一部未照合', error: '照会失敗'};
+export function LibraryResults({lookup}: {lookup?: LibraryLookup}) {
+  return <section className="panel"><h2>JavaScriptライブラリ・公開脆弱性情報</h2>
+    <p className="muted">CDNの参照文字列から推定した候補です。ファイルの実体・実行・影響・悪用可能性は確認していません。OSV照会は最大3件。<a href="https://osv.dev/" target="_blank" rel="noopener noreferrer">OSV</a></p>
+    {!lookup ? <p>旧版の結果：照合未記録</p> : <>
+      {lookup.incomplete && <p role="status">一部未照合です。安全性を判断できません。</p>}
+      {lookup.truncated && <p>候補数が上限を超えました。</p>}
+      {!lookup.packages.length && <p>対応する明示的なバージョン参照がありません。ライブラリが存在しないという意味ではありません。</p>}
+      {lookup.packages.map(row => <article className="panel" key={row.purl}>
+        <h3>{row.package} {row.version}</h3><p><code>{row.purl}</code></p>
+        <p>{libraryStates[row.state] ?? '未記録'} ／ 参照情報・未検証</p>
+        {row.advisories.map(a => <div key={a.id} className="web-check-row"><div>
+          <a href={'https://osv.dev/vulnerability/' + a.id} target="_blank" rel="noopener noreferrer">{a.id}</a>
+          {a.cves.map(c => <p key={c}><a href={'https://www.cve.org/CVERecord?id=' + c} target="_blank" rel="noopener noreferrer">{c}</a> · <a href={'https://nvd.nist.gov/vuln/detail/' + c} target="_blank" rel="noopener noreferrer">NVD</a></p>)}
+          {!a.cves.length && <p className="muted">CVE別名は未登録</p>}
+        </div></div>)}
+      </article>)}
+    </>}
   </section>;
 }

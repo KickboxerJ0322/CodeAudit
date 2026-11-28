@@ -50,7 +50,7 @@ def mount_web_audit(app, settings):
             enabled = False
         return {"enabled": enabled, "verification_path": VERIFY_PATH,
                 "max_requests": 2, "daily_per_host": 3, "daily_global": 10,
-                "scope": "管理者登録済みHTTPSホストの確認ファイルとトップページのみ（限定HTML解析）", "scope_version": SCOPE_VERSION}
+                "scope": "管理者登録済みHTTPSホストの確認ファイルとトップページのみ（限定HTML解析・OSV照合）", "scope_version": SCOPE_VERSION}
 
     @app.post("/api/web/challenge")
     def challenge(payload: ChallengeRequest):
