@@ -3,7 +3,8 @@ import { useEffect, useState } from 'react';
 type Challenge = { origin: string; ticket: string; content: string; expires_at: number; verification_url: string };
 type Ticket = { id: string; view_token: string; expires_at: number };
 type Finding = { rule_id: string; title: string; evidence: string; remediation: string; cwe: string; cwe_url: string };
-type Report = { origin: string; audited_at: string; http_status: number; tls_version: string | null; certificate_days_remaining: number | null; scope: string; limitations: string[]; findings: Finding[] };
+type Check = { rule_id: string; name: string; state: 'pass' | 'review' | 'not_applicable' | 'not_tested' | 'error'; evidence: string; cwe?: string; cwe_url?: string };
+type Report = { checks?: Check[]; ruleset_version?: string; origin: string; audited_at: string; http_status: number; tls_version: string | null; certificate_days_remaining: number | null; scope: string; limitations: string[]; findings: Finding[] };
 type Audit = { id: string; status: string; message: string; report: Report | null };
 const terminal = ['completed', 'partial', 'failed', 'rejected'];
 
@@ -102,11 +103,12 @@ export default function WebAudit() {
       {error && <p role="alert" className="error">{error}</p>}
     </section>
     {report && <>
-      <section className="panel"><h2>Web監査レポート</h2><p><code>{report.origin}</code></p><p>HTTP {report.http_status} / {report.tls_version ?? 'TLS未確認'} / 証明書残日数：{report.certificate_days_remaining ?? '未確認'}</p><p className="muted">{report.scope} · {report.audited_at}</p>
+      <section className="panel"><h2>Web監査レポート</h2><p><code>{report.origin}</code></p><p>HTTP {report.http_status} / {report.tls_version ?? 'TLS未確認'} / 証明書残日数：{report.certificate_days_remaining ?? '未確認'}</p><p className="muted">{report.scope} · {new Date(report.audited_at).toLocaleString('ja-JP', { timeZone: 'Asia/Tokyo' })} JST</p>
         <div className="actions"><button className="secondary" onClick={() => void download('json')}>JSON ↓</button><button className="secondary" onClick={() => void download('jsonld')}>JSON-LD ↓</button></div>
       </section>
+      <WebCheckResults checks={report.checks} version={report.ruleset_version}/>
       <section className="panel"><h2>設定確認の指摘：{report.findings.length}件</h2>
-        {!report.findings.length && <p>対象範囲に指摘はありません。安全性の保証ではありません。</p>}
+        {!report.findings.length && <p>{audit?.status === 'partial' ? '部分検査のため指摘の有無を十分に判断できません。' : '設定指摘はありません。個別判定と検査範囲をご確認ください。安全性の保証ではありません。'}</p>}
         {report.findings.map(f => <article className="panel" key={f.rule_id}><h3>{f.title}</h3><p>{f.evidence}</p><p>{f.remediation}</p><p>関連する弱点分類（参考）：<a href={f.cwe_url} target="_blank" rel="noopener noreferrer">{f.cwe}</a></p></article>)}
         <h3>検査の限界</h3><ul>{report.limitations.map(v => <li key={v}>{v}</li>)}</ul>
       </section>
@@ -123,5 +125,19 @@ export function WebAuditInfo() {
     <p>管理者が事前登録し、確認ファイルを配置できるHTTPSサイトのみ対象です。確認ファイルとトップページの通常のGET通信（最大2回）だけを使用します。ログイン、巡回、フォーム送信、攻撃的な検査は行いません。</p>
     <p>対象サイトの管理者から検査範囲について明示的な許可を得てください。管理権限の確認は法的・契約上の許可を保証しません。</p>
     <p className="muted">結果は非公開・最大24時間です。必要な結果はJSONまたはJSON-LDで保存してください。</p>
+  </section>;
+}
+
+const checkLabels = { pass: '確認済み', review: '要確認', not_applicable: '対象外', not_tested: '未検査', error: '検査失敗' };
+export function WebCheckResults({ checks, version }: { checks?: Check[]; version?: string }) {
+  if (!checks) return <section className="panel"><h2>検査項目別の結果</h2><p className="muted">旧版の監査結果のため個別判定は未記録です。</p></section>;
+  return <section className="panel web-check-results">
+    <h2>検査項目別の結果</h2>
+    <p className="muted">判定ルール：{version ?? '未記録'}。確認済みは指定条件を満たしたという意味で、安全性を保証するものではありません。</p>
+    <div className="web-check-summary">{(Object.keys(checkLabels) as Check['state'][]).map(state => <span key={state}><strong>{checks.filter(c => c.state === state).length}</strong> {checkLabels[state]}</span>)}</div>
+    <div className="web-check-list">{checks.map(c => <article key={c.rule_id} className="web-check-row">
+      <div><strong>{c.name}</strong><p className="muted">{c.evidence}</p>{c.cwe_url && <small>参考分類：<a className="code-link" href={c.cwe_url} target="_blank" rel="noopener noreferrer">{c.cwe}</a></small>}</div>
+      <span className={'badge check-' + c.state}>{checkLabels[c.state] ?? '未記録'}</span>
+    </article>)}</div>
   </section>;
 }

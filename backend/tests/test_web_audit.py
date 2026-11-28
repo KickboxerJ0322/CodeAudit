@@ -98,3 +98,30 @@ def test_disabled_api(settings):
         assert client.get("/api/web/config").json()["enabled"] is False
         assert client.post("/api/web/challenge", json={"url": ORIGIN}).status_code == 503
         assert client.post("/api/web/audits", json={"url": ORIGIN, "ticket": "x", "authorized": True}).status_code == 503
+
+def test_detail_status_and_jsonld_zero_findings():
+    headers = [("Strict-Transport-Security", "max-age=31536000"),
+               ("X-Content-Type-Options", "nosniff"),
+               ("Content-Security-Policy", "default-src 'self'; frame-ancestors 'none'")]
+    result = evaluate(200, headers, "TLSv1.3", None)
+    assert result["findings"] == []
+    checks = {c["rule_id"]: c["state"] for c in result["checks"]}
+    assert checks["hsts"] == checks["csp"] == checks["frame"] == "pass"
+    assert checks["cookie_secure"] == checks["cookie_httponly"] == "not_applicable"
+    assert checks["certificate"] == checks["zap"] == "not_tested"
+    result.update(audit_id="test", origin=ORIGIN, audited_at="2026-11-29T00:00:00Z")
+    doc = as_jsonld(result)
+    assert doc["schema:version"] == "https-headers-1.1"
+    assert any(c.get("schema:value") == "not_applicable" for c in doc["schema:hasPart"])
+    assert any(c.get("schema:value") == "pass" for c in doc["schema:hasPart"])
+
+
+def test_detail_partial_and_legacy():
+    result = evaluate(401, [("Set-Cookie", "secret=value")], "TLSv1.3", None)
+    checks = {c["rule_id"]: c["state"] for c in result["checks"]}
+    assert checks["http"] == "review"
+    assert checks["hsts"] == checks["cookie_secure"] == "not_tested"
+    assert result["findings"] == []
+    assert "secret=value" not in json.dumps(result)
+    legacy = {"audit_id": "old", "origin": ORIGIN, "audited_at": "2026-11-29", "scope": "old", "findings": []}
+    assert as_jsonld(legacy)["schema:hasPart"] == []
