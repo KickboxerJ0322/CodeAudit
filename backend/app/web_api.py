@@ -9,7 +9,7 @@ from pydantic import BaseModel, ConfigDict, Field
 from app.runner import CloudDispatcher
 from app.store import AdmissionError, TERMINAL, authorize, make_store
 from app.web_audit import (WebAuditError, VERIFY_PATH, allowed_origin, as_jsonld,
-                           issue_challenge, read_challenge, web_settings)
+                           issue_challenge, read_challenge, web_settings, SCOPE_VERSION)
 
 
 class ChallengeRequest(BaseModel):
@@ -20,6 +20,7 @@ class ChallengeRequest(BaseModel):
 class StartRequest(ChallengeRequest):
     ticket: str = Field(max_length=1500)
     authorized: bool
+    scope_version: str | None = Field(default=None, max_length=50)
 
 
 def mount_web_audit(app, settings):
@@ -49,7 +50,7 @@ def mount_web_audit(app, settings):
             enabled = False
         return {"enabled": enabled, "verification_path": VERIFY_PATH,
                 "max_requests": 2, "daily_per_host": 3, "daily_global": 10,
-                "scope": "管理者登録済みHTTPSホストの確認ファイルとトップページのみ"}
+                "scope": "管理者登録済みHTTPSホストの確認ファイルとトップページのみ（限定HTML解析）", "scope_version": SCOPE_VERSION}
 
     @app.post("/api/web/challenge")
     def challenge(payload: ChallengeRequest):
@@ -63,8 +64,8 @@ def mount_web_audit(app, settings):
     async def start(payload: StartRequest):
         s = configured()
         origin = target(payload.url)
-        if not payload.authorized:
-            raise HTTPException(400, "検査対象の管理者からの明示的な許可が必要です")
+        if not payload.authorized or payload.scope_version != SCOPE_VERSION:
+            raise HTTPException(400, "検査対象の管理者からの明示的な許可と最新画面での検査範囲への同意が必要です")
         try:
             read_challenge(payload.ticket, origin, settings.identity_salt.get_secret_value())
         except WebAuditError as e:

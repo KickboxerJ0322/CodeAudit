@@ -1,4 +1,4 @@
-"""Restricted, low-impact HTTPS checks. No crawling, active probes or body analysis."""
+"""Restricted HTTPS checks; bounded offline HTML observations only."""
 import base64
 import hashlib
 import hmac
@@ -11,10 +11,12 @@ import socket
 import ssl
 import time
 from urllib.parse import urlsplit
+from app.web_html import read_html, checks as html_checks
 
 VERIFY_PATH = "/.well-known/codeaudit-verification.txt"
 HOST_PATTERN = re.compile(r"(?=.{1,253}$)(?:[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?\.)+[a-z](?:[a-z0-9-]{0,61}[a-z0-9])?")
 MAX_CHALLENGE_AGE = 86400
+SCOPE_VERSION = "https-root-html-1"
 
 
 class WebAuditError(Exception):
@@ -63,7 +65,7 @@ def _mac(secret, payload):
 
 
 def issue_challenge(origin, secret, now=None):
-    data = {"origin": origin, "nonce": secrets.token_hex(32), "expires": int(time.time() if now is None else now) + MAX_CHALLENGE_AGE}
+    data = {"origin": origin, "scope": SCOPE_VERSION, "nonce": secrets.token_hex(32), "expires": int(time.time() if now is None else now) + MAX_CHALLENGE_AGE}
     payload = base64.urlsafe_b64encode(json.dumps(data, separators=(",", ":")).encode()).decode().rstrip("=")
     ticket = payload + "." + _mac(secret, "ticket:" + payload)
     return ticket, "codeaudit-verification=" + _mac(secret, "file:" + payload), data["expires"]
@@ -78,7 +80,7 @@ def read_challenge(ticket, origin, secret, now=None):
             raise ValueError()
         data = json.loads(base64.urlsafe_b64decode(payload + "=" * (-len(payload) % 4)))
         instant = time.time() if now is None else now
-        if data["origin"] != origin or not instant < data["expires"] <= instant + MAX_CHALLENGE_AGE:
+        if data["origin"] != origin or data.get("scope") != SCOPE_VERSION or not instant < data["expires"] <= instant + MAX_CHALLENGE_AGE:
             raise ValueError()
         return "codeaudit-verification=" + _mac(secret, "file:" + payload)
     except (ValueError, TypeError, KeyError, UnicodeError):
@@ -139,7 +141,7 @@ def fetch_https(origin, path, verification=False):
                 raise WebAuditError("確認ファイルの容量が大きすぎます")
             return body
         # No HTML body, cookie values, tokens or arbitrary response headers persisted.
-        return response.status, response.getheaders(), tls, cert.get("notAfter")
+        return response.status, response.getheaders(), tls, cert.get("notAfter"), read_html(response, host)
     finally:
         conn.close()
 
@@ -155,7 +157,7 @@ RULES = {
 }
 
 
-RULESET_VERSION = "https-headers-1.1"
+RULESET_VERSION = "https-root-1.2"
 CHECK_NAMES = {
     "verification": "管理権限の確認", "https": "HTTPS・証明書検証", "tls": "TLS接続",
     "certificate": "証明書有効残日数", "http": "HTTP応答",
@@ -176,11 +178,12 @@ def observation(key, state, evidence):
     return row
 
 
-def evaluate(status, headers, tls, not_after):
+def evaluate(status, headers, tls, not_after, html=None):
     # These are observations / review recommendations, not proven vulnerabilities.
     result = {"http_status": status, "tls_version": tls if tls in ("TLSv1.2", "TLSv1.3") else None,
-              "certificate_days_remaining": None, "findings": [], "checks": [], "ruleset_version": RULESET_VERSION, "scope": "HTTPS GET / の応答ヘッダーのみ",
-              "limitations": ["他のページ・ログイン後の通信・本文・JavaScriptは未検査",
+              "certificate_days_remaining": None, "findings": [], "checks": [], "ruleset_version": RULESET_VERSION, "scope": "HTTPS GET / の応答ヘッダー・限定HTML静的解析",
+              "limitations": ["他のページ・ログイン後の通信・JavaScript実行やファイル取得は未検査",
+                              "HTMLはUTF-8・非圧縮・256KiB以下のみ。明示的な参照だけを観測し、DOM実行・CSS・srcset等は対象外",
                               "ZAP、アクティブ検査、Gemini、CVE照合は未実施",
                               "設定の指摘は悪用可能性の証明ではありません"]}
     if not_after:
@@ -197,8 +200,12 @@ def evaluate(status, headers, tls, not_after):
     record("certificate", "not_tested" if days is None else "review" if days < 14 else "pass",
            "残日数未記録" if days is None else f"残日数 {days} 日（14日未満は更新確認）")
     record("http", "pass" if 200 <= status < 300 else "review", f"HTTP {status}（リダイレクト追跡なし）")
-    for key in ("zap", "gemini", "cve", "html"):
+    for key in ("zap", "gemini", "cve"):
         record(key, "not_tested", "今回の検査範囲外")
+    html = html or {"state": "not_tested", "evidence": "HTML未記録"}
+    record("html", html["state"], html["evidence"])
+    checks.extend(html_checks(html))
+    result["html_state"] = html["state"]
     by_name = {}
     for name, value in headers:
         by_name.setdefault(name.lower(), []).append(value)
@@ -276,6 +283,6 @@ def as_jsonld(report):
             {"@id": audit_id + ":check:" + c["rule_id"], "@type": "schema:PropertyValue",
              "schema:propertyID": c["rule_id"], "schema:name": c["name"],
              "schema:value": c["state"], "schema:description": c["evidence"],
-             **({"dct:references": {"@id": c["cwe_url"]}} if "cwe_url" in c else {})}
+             **({"dct:references": {"@id": c.get("cwe_url") or c["reference_url"]}} if "cwe_url" in c or "reference_url" in c else {})}
             for c in report["checks"])
     return document
