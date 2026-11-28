@@ -1,0 +1,42 @@
+"""Dedicated Cloud Run Job; never runs code audit or accepts arbitrary destinations."""
+import os
+import time
+from datetime import datetime, timezone
+
+from app.config import Settings
+from app.store import make_store
+from app.web_audit import allowed_origin, inspect, read_challenge, web_settings
+
+
+def run(audit_id, db, settings, inspector=inspect):
+    if not db.claim(audit_id):
+        return
+    try:
+        row = db.get(audit_id)
+        if not row.get("web_challenge") or row["deadline"] <= time.time():
+            raise ValueError()
+        origin = allowed_origin(settings, row["repository_url"])
+        expected = read_challenge(row["web_challenge"], origin, settings.identity_salt.get_secret_value())
+        db.update(audit_id, message="確認ファイルを照合し、許可範囲のみ検査しています")
+        report = inspector(origin, expected)
+        report.update(audit_id=audit_id, origin=origin, audited_at=datetime.now(timezone.utc).isoformat())
+        status = "completed" if 200 <= report["http_status"] < 300 else "partial"
+        db.update(audit_id, status=status, report=report,
+                  steps={"verification": "completed", "http": status, "report": "completed"},
+                  message="限定検査完了" if status == "completed" else "部分検査：正常応答を取得できませんでした")
+    except Exception:
+        # Never store remote exception strings, untrusted body or headers.
+        db.update(audit_id, status="failed", message="確認ファイル不一致、許可範囲外、通信またはTLSエラー。検査を停止しました")
+
+
+def main():
+    settings = Settings()
+    db = make_store(web_settings(settings))
+    audit_id = os.environ.get("CODEAUDIT_AUDIT_ID", "")
+    if len(audit_id) != 32 or not all(c.isascii() and (c.isalnum() or c in "-_") for c in audit_id):
+        raise RuntimeError("Valid audit ID required")
+    run(audit_id, db, settings)
+
+
+if __name__ == "__main__":
+    main()

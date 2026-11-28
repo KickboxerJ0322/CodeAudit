@@ -70,7 +70,7 @@ def create_app(settings=None, store=None, dispatcher=None):
                         "Cache-Control": "no-store",
                     },
                 )
-        if request.method == "POST" and request.url.path == "/api/audits":
+        if request.method == "POST" and request.url.path in {"/api/audits", "/api/web/challenge", "/api/web/audits"}:
             # Bound requests before JSON parsing, including chunked requests.
             body = bytearray()
             async for chunk in request.stream():
@@ -164,6 +164,9 @@ def create_app(settings=None, store=None, dispatcher=None):
             content = "\ufeff" + content.lstrip("\ufeff")
         ext, mime = ("md", "text/markdown; charset=utf-8") if format == "markdown" else ("json", "application/json")
         return Response(content, media_type=mime, headers={"Content-Disposition": f'attachment; filename="codeaudit-{audit_id}.{ext}"'})
+
+    from app.web_api import mount_web_audit
+    mount_web_audit(app, settings)
 
     dist = ROOT / "frontend" / "dist"
     if dist.exists():

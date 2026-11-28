@@ -45,3 +45,7 @@ FROM local AS worker
 # Finite jobs have no HTTP listener; Cloud Run tracks their exit status.
 HEALTHCHECK NONE
 CMD ["python", "-m", "app.worker"]
+
+FROM api AS web-worker
+HEALTHCHECK NONE
+CMD ["python", "-m", "app.web_worker"]

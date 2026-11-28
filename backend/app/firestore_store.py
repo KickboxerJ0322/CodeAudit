@@ -16,9 +16,12 @@ class FirestoreStore:
         self.audits = self.client.collection("audits")
         self.coordinator = self.client.collection("control").document("admission")
 
-    def create(self, url, identity):
+    def create(self, url, identity, *, web_challenge=None, global_limit=None):
         now, token = time.time(), secrets.token_urlsafe(32)
         row = new_audit(url, token, self.settings, now)
+        if web_challenge is not None:
+            row["web_challenge"] = web_challenge
+            row["steps"] = {"verification": "pending", "http": "pending", "report": "pending"}
         ident = hmac.new(self.settings.identity_salt.get_secret_value().encode(), identity.encode(), hashlib.sha256).hexdigest()
         day = day_key(now)
         quota_ref = self.client.collection("quotas").document(day + "-" + ident)
@@ -33,6 +36,9 @@ class FirestoreStore:
             daily_limit, daily_budget_usd = self.settings.effective_limits(now)
             if not self.settings.accepting_audits:
                 raise AdmissionError(503, "現在、監査の受付を停止しています")
+            global_count = control.get("global_count", 0) if control.get("day") == day else 0
+            if global_limit is not None and global_count >= global_limit:
+                raise AdmissionError(429, "本日のWeb監査全体の上限に達しました")
             if quota.get("count", 0) >= daily_limit:
                 raise AdmissionError(429, "本日の利用回数上限に達しました")
             if len(active) >= self.settings.concurrency:
@@ -40,7 +46,7 @@ class FirestoreStore:
             if budget + self.settings.reservation() > daily_budget_usd:
                 raise AdmissionError(503, "本日のAI予算上限に達しました")
             active[row["id"]] = row["deadline"]
-            tx.set(self.coordinator, {"active": active, "day": day, "budget": budget + self.settings.reservation()})
+            tx.set(self.coordinator, {"active": active, "day": day, "budget": budget + self.settings.reservation(), "global_count": global_count + 1})
             tx.set(quota_ref, {"count": quota.get("count", 0) + 1, "delete_at": datetime.now(timezone.utc) + timedelta(days=2)})
             tx.set(audit_ref, {**row, "delete_at": datetime.fromtimestamp(row["expires_at"], timezone.utc)})
         admit(self.client.transaction())
