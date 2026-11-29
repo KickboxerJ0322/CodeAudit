@@ -95,7 +95,7 @@ RELATIONS = {"schema:hasPart": "構成要素", "dcat:distribution": "配布形�
 def esc(value):
     return html.escape(str(value), quote=True)
 
-def render(document, base, states):
+def render(document, base, states, external=None):
     graph = document["@graph"]
     nodes = {n["@id"]: n for n in graph}
     # External resources are only the fixed CWE and D3FEND references in the graph.
@@ -111,13 +111,24 @@ def render(document, base, states):
             elif uri == "http://d3fend.mitre.org/ontologies/d3fend.owl#ApplicationConfigurationHardening":
                 nodes[uri] = {"@id": uri, "@type": "external:D3FEND", "rdfs:label": "D3-ACH / Application Configuration Hardening",
                               "dct:description": "設定の強化。CodeAudit独自の参考提案であり、公式の直接対応ではない。"}
+    external = external or {}
+    for uri,(key,kind,label,official) in external.items():
+        nodes[uri] = {"@id": uri, "@type": "external:"+key, "rdfs:label": label,
+                      "dct:description": "公開情報への参照。外部データ全体は取り込まない。"}
     ids = {uri: "node-" + str(i+1) for i,uri in enumerate(nodes)}
     labels = {uri: n.get("rdfs:label", n.get("dct:title", uri)) for uri,n in nodes.items()}
     kinds = {**KINDS, "external:CWE": ("cwe","CWE"), "external:D3FEND": ("defense","D3FEND")}
+    kinds.update({"ca:LibraryReferenceExample": ("library","ライブラリ参照例"),
+                  "ca:PublicAdvisoryReference": ("advisory_record","アドバイザリ参照"),
+                  "ca:PublicRiskSnapshot": ("metric","公開指標"),
+                  "ca:CountermeasureExample": ("recommendation","対策提案")})
+    kinds.update({"external:"+key: (key,kind) for key,kind,_,_ in external.values()})
+    relations_map = {**RELATIONS, "ca:packageIdentifier":"PURL", "ca:advisoryCandidate":"照合候補",
+                     "ca:fixedForAdvisory":"当該アドバイザリの修正版", "ca:cveAlias":"CVE別名", "schema:about":"対象"}
     incoming = defaultdict(list)
     outgoing = defaultdict(list)
     for uri,node in nodes.items():
-        for key,label in RELATIONS.items():
+        for key,label in relations_map.items():
             value = node.get(key, [])
             for item in value if isinstance(value,list) else [value]:
                 if isinstance(item,dict) and "@id" in item:
@@ -139,7 +150,8 @@ def render(document, base, states):
         return '<ul>'+''.join(f'<li>{esc(direction)} {esc(label)}：{link(uri)}</li>' for label,uri in rows)+'</ul>'
     scenario_options = "".join(f'<option value="{esc(uri)}">{esc(labels[uri])}</option>'
                                for uri,n in nodes.items() if n["@type"]=="ca:EducationalScenario")
-    kind_options = "".join(f'<option value="{key}">{label}</option>' for key,label in kinds.values())
+    used_types = {n["@type"] for n in nodes.values()}
+    kind_options = "".join(f'<option value="{key}">{label}</option>' for type_,(key,label) in kinds.items() if type_ in used_types)
     state_options = "".join(f'<option value="{key}">{esc(label)}</option>' for key,label in states.items())
     cards = []
     for uri,node in nodes.items():
@@ -158,7 +170,9 @@ def render(document, base, states):
                           + [labels.get(v,v)+" "+v for v in search_refs])
         official = ("https://d3fend.mitre.org/technique/d3f:ApplicationConfigurationHardening/"
                     if kind=="defense" else uri)
-        source_link = f'<a href="{esc(official)}" rel="noreferrer">{"公式参照ページ" if kind in ("cwe","defense") else "個別JSON-LD"}</a>'
+        if uri in external:
+            official = external[uri][3]
+        source_link = f'<a href="{esc(official)}" rel="noreferrer">{"公式参照ページ" if uri in external or kind in ("cwe","defense") else "個別JSON-LD"}</a>'
         badge = f'<p class="state-{esc(state)}">期待判定：{esc(states.get(state,state))}</p>' if state else ""
         cards.append(f'<article class="node" id="{ids[uri]}" data-kind="{kind}" data-state="{esc(state)}" '
                      f'data-scenario="{esc(scenario)}" data-search="{esc(search)}">'
@@ -168,7 +182,7 @@ def render(document, base, states):
                      f'<p><code>{esc(uri)}</code></p><div class="relations"><section><h4>このリソースから</h4>'
                      f'{relations(outgoing[uri],"→")}</section><section><h4>このリソースへの参照</h4>'
                      f'{relations(incoming[uri],"←")}</section></div></details></article>')
-    return """<!doctype html><html lang="ja"><head><meta charset="utf-8">
+    result = """<!doctype html><html lang="ja"><head><meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1">
 <title>CodeAudit | OPEN LOD EXPLORER</title><style>"""+CSS+"""</style></head><body>
 <nav><a href="/lod">教材比較へ</a><a href="/lod/v1/dataset.jsonld">JSON-LD</a>
@@ -190,3 +204,21 @@ def render(document, base, states):
 <main>"""+''.join(cards)+"""</main>
 <footer><p>独自教材・対応表：<a href="https://creativecommons.org/licenses/by/4.0/">CC BY 4.0</a> · CodeAudit contributors</p></footer>
 <script>"""+SCRIPT+"""</script></body></html>"""
+
+    if external:
+        result = result.replace('href="/lod">教材比較へ', 'href="/lod/risk">脆弱性教材へ')
+        result = result.replace('/lod/v1/dataset.', '/lod/risk/v1/dataset.')
+        result = result.replace('架空の期待判定であり、実サイトの監査ではありません。CWEは参考分類、D3FENDは独自提案です。',
+                                '架空の参照例と出典付き公開情報を区別しています。D3FENDは独自提案です。')
+        result = result.replace('<div class="stats"><div><strong>42</strong>教材RDFリソース</div><div><strong>28</strong>期待観測</div><div><strong>7</strong>外部参照先（CWE 6・D3FEND 1）</div></div>',
+                                f'<div class="stats"><div><strong>{len(graph)}</strong>教材RDFリソース</div><div><strong>{len(nodes)-len(graph)}</strong>外部参照先</div></div>')
+        result = result.replace('49 / 49 件', f'{len(nodes)} / {len(nodes)} 件')
+        result = result.replace('CWE-319、Cookie、HSTS など', 'jQuery、CVE、EPSS など')
+        # The header-only state preset is irrelevant here. Disable it, and
+        # retain the same fixed CSP-hashed script for both pages.
+        result = result.replace('id="review-preset" type="button"', 'id="review-preset" type="button" disabled')
+        result = result.replace('id="state"', 'id="state" disabled')
+        result = result.replace('id="scenario"', 'id="scenario" disabled')
+        result = result.replace('要確認の観測を表示</button>', '期待判定フィルター対象外</button>')
+        result = result.replace('「確認済み」は安全性を保証しません。', '公開指標は保存時点の値であり、現時点の評価ではありません。')
+    return result
