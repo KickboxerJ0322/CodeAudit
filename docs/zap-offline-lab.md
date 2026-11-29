@@ -8,7 +8,7 @@ Actionsの **ZAP Offline Lab** ワークフローで固定の架空HARを自動�
 
 ZAP Automation FrameworkのimportジョブでHARを読み込み、sendRequests=false、maxMessages=2とする。passiveScan-waitで待ち、traditional-jsonを生成。Spider、requestor、Active Scan、ブラウザ実行はなし。架空ホストは.invalid。実サイトへの接続・再送・探索は行わない。
 
-コンテナはDocker network none、cap-drop ALL、no-new-privileges、CPU2、メモリ2GiB、PID上限512、外部タイムアウト240秒。入力は読み取り専用、専用一時出力だけ書き込み可能。クラウドSecret、サービスアカウント、Dockerソケットは渡さない。イメージは隔離前に公式stableを取得し、その実行のdigestを記録して使用する。stableタグは更新されるため、実行間の厳密な版固定はまだ行っていない。
+コンテナはDocker network none、cap-drop ALL、no-new-privileges、CPU2、メモリ2GiB、PID上限512、外部タイムアウト240秒。入力は読み取り専用、専用一時出力だけ書き込み可能。クラウドSecret、サービスアカウント、Dockerソケットは渡さない。イメージは成功したrun 46212999189で取得したdigest sha256:9624669db72f54d86c4b46a7064518bd9bf79d8c61a4c31befa9923489f328af に固定し、隔離前に取得する。更新時はdigestをレビューして再検証する。
 
 ## 検証内容
 
@@ -25,3 +25,7 @@ ZAP Automation FrameworkのimportジョブでHARを読み込み、sendRequests=f
 - https://www.zaproxy.org/docs/docker/about/
 - https://www.zaproxy.org/docs/alerts/10021/
 - https://www.zaproxy.org/docs/alerts/10038-1/
+
+## ZAP HANDOFF（ブラウザ内の限定再構成）
+
+WEB AUDITの結果から、既知のルール版https-root-1.6、成功HTTP応答、verificationとhttpのpass、CSP/nosniffそれぞれ一意のpass/review判定を満たす場合のみ、架空HARを保存できる。実際のURL、時刻、HTTPステータス、ヘッダー値、Cookie、HTML、監査ID、閲覧トークン等をコピーしない。予約.invalidホストと固定の応答に2判定を反映するだけであり、実通信の匿名化・復元ではない。その他の値・ZAPアラートは実監査の根拠にできない。再構成結果も非公開で扱う。CIは同じTypeScript変換関数で架空の修正前後HARを生成し、ZAPで2ルールの整合性のみを検証する。従来のPython固定fixtureは比較用の回帰テストとして残す。実利用者のファイルはCIへアップロードしない。本番ZAP実行、実応答の追加検査、独立した検証、外部通信の追加は未実装。

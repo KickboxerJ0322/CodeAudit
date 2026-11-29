@@ -6,6 +6,9 @@ on:
       - 'tests/zap-offline/**'
       - 'backend/scripts/zap_offline_fixture.py'
       - 'frontend/scripts/zap-offline-check.ts'
+      - 'frontend/scripts/zap-handoff-fixture.ts'
+      - 'frontend/src/zapHandoff.ts'
+      - 'frontend/src/zapHandoff.test.ts'
       - 'frontend/src/zapImport.ts'
       - 'frontend/src/rdfTurtle.ts'
   push:
@@ -15,6 +18,9 @@ on:
       - 'tests/zap-offline/**'
       - 'backend/scripts/zap_offline_fixture.py'
       - 'frontend/scripts/zap-offline-check.ts'
+      - 'frontend/scripts/zap-handoff-fixture.ts'
+      - 'frontend/src/zapHandoff.ts'
+      - 'frontend/src/zapHandoff.test.ts'
       - 'frontend/src/zapImport.ts'
       - 'frontend/src/rdfTurtle.ts'
   workflow_dispatch:
@@ -38,7 +44,7 @@ jobs:
         run: |
           mkdir -p "$RUNNER_TEMP/zap-input" "$RUNNER_TEMP/zap-output" "$RUNNER_TEMP/zap-verified"
           cp tests/zap-offline/plan.yaml "$RUNNER_TEMP/zap-input/plan.yaml"
-          python backend/scripts/zap_offline_fixture.py "$RUNNER_TEMP/zap-input/fixture.har"
+          node frontend/scripts/zap-handoff-fixture.ts "$RUNNER_TEMP/zap-input/fixture.har"
           chmod 0755 "$RUNNER_TEMP/zap-input"
           chmod 0644 "$RUNNER_TEMP/zap-input/"*
           chmod 0777 "$RUNNER_TEMP/zap-output"
@@ -46,8 +52,9 @@ jobs:
         shell: bash
         run: |
           set -euo pipefail
-          docker pull ghcr.io/zaproxy/zaproxy:stable
-          image="$(docker image inspect ghcr.io/zaproxy/zaproxy:stable --format '{{index .RepoDigests 0}}')"
+          # Exact digest verified by successful run 46212999189.
+          image='ghcr.io/zaproxy/zaproxy@sha256:9624669db72f54d86c4b46a7064518bd9bf79d8c61a4c31befa9923489f328af'
+          docker pull "$image"
           [[ "$image" =~ ^ghcr\.io/zaproxy/zaproxy@sha256:[a-f0-9]{64}$ ]]
           printf '%s\n' "$image" > "$RUNNER_TEMP/zap-image.txt"
           container="$(docker create --network none --cap-drop ALL \

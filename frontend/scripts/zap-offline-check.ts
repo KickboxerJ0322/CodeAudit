@@ -47,6 +47,7 @@ writeFileSync(join(outDir,'codeaudit-zap-lab.ttl'),ttl);
 writeFileSync(join(outDir,'provenance.json'),JSON.stringify({
   synthetic:true,networkMode:'none',requestReplay:false,fixtureMessages:2,
   imageDigest,zapVersion:projection.version,checkedRules:expected,commit:process.env.GITHUB_SHA??null,
-  note:'Only the two checked passive alerts are exported. Not a real site audit.'
+  handoffVersion:'header-state-reconstruction-1',
+  note:'Only two reconstructed header states were tested. Not real traffic or an independent audit.'
 },null,2));
 console.log('Offline ZAP synthetic comparison and CodeAudit import/LOD export passed.');

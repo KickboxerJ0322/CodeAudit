@@ -3,6 +3,7 @@ import ZapImport from './ZapImport';
 import {turtleBlob} from './rdfTurtle';
 import LodGraphView from './LodGraph';
 import {webGraph} from './lodGraph';
+import {buildZapHandoff} from './zapHandoff';
 
 type Challenge = { origin: string; ticket: string; content: string; expires_at: number; verification_url: string };
 type Ticket = { id: string; view_token: string; expires_at: number };
@@ -95,6 +96,7 @@ export default function WebAudit() {
     } catch { setError('レポートを保存できませんでした。'); }
   }
   const report = audit?.report;
+  const handoff = report && audit && ['completed','partial'].includes(audit.status) ? buildZapHandoff(report) : null;
   return <>
     <section className="input-card">
       {enabled !== true && <p role="status" className="notice">{enabled === undefined ? '受付状態を確認中…' : 'Web監査は現在停止中です。管理者による専用実行環境の準備が必要です。'}</p>}
@@ -121,6 +123,7 @@ export default function WebAudit() {
       <section className="panel"><h2>Web監査レポート</h2><p><code>{report.origin}</code></p><p>HTTP {report.http_status} / {report.tls_version ?? 'TLS未確認'} / 証明書残日数：{report.certificate_days_remaining ?? '未確認'}</p><p className="muted">{report.scope} · {new Date(report.audited_at).toLocaleString('ja-JP', { timeZone: 'Asia/Tokyo' })} JST</p>
         <div className="actions"><button className="secondary" onClick={() => void download('json')}>JSON ↓</button><button className="secondary" onClick={() => void download('jsonld')}>JSON-LD ↓</button><button className="secondary" onClick={() => void download('ttl')}>Turtle (.ttl) ↓</button></div>
       </section>
+      <section className="panel"><h2>ZAP HANDOFF</h2><p>記録済みのCSP・nosniffの2判定だけを架空のHTTP応答（HAR）に再構成します。実際のHTTP記録ではなく、判定の再現教材です。</p><p className="muted">対象URL、元のヘッダー値、Cookie、HTML、認証情報、監査IDは含みません。その他の項目は架空の固定値です。別途ネットワークを遮断したZAPでのみ利用してください。CodeAuditからZAPを実行・送信することはありません。新しい脆弱性の検出や独立した再検査ではありません。</p>{!handoff && <p>対応する確定済み2項目の判定がないため出力できません。</p>}<button type="button" className="secondary" disabled={!handoff} onClick={()=>{if(handoff)save(new Blob([JSON.stringify(handoff,null,2)],{type:'application/json'}),'codeaudit-zap-reconstruction.har');}}>架空HARを保存 ↓（非公開用）</button></section>
       <LodGraphView graph={webGraph(report)}/>
       <WebCheckResults checks={report.checks} version={report.ruleset_version}/>
       <LibraryResults lookup={report.library_lookup}/>
@@ -146,6 +149,7 @@ export function WebAuditInfo() {
     <p>管理者が事前登録し、確認ファイルを配置できるHTTPSサイトのみ対象です。確認ファイルとトップページの通常のGET通信（最大2回）だけを使用します。ログイン、巡回、フォーム送信、攻撃的な検査は行いません。トップページのHTMLは最大256KiBを静的解析し、本文・参照URL・スクリプトは保存しません。対応CDNのライブラリ名と明示バージョンのみ最大3件をOSV公開APIへ送信します。一致したCVE番号のみ最大10件をNVD・FIRST EPSSへ各1回の一括照会で送信します。サイトURLは送信しません。Geminiを有効にした場合は、固定の検査項目ID・判定・CVE等の識別子・公開リスク値のみを送信します。AIは既存候補の優先順位を選び、改善方法はCodeAuditの固定文から表示します。</p>
     <p>対象サイトの管理者から検査範囲について明示的な許可を得てください。管理権限の確認は法的・契約上の許可を保証しません。</p>
     <p className="muted">結果は非公開・最大24時間です。必要な結果はJSON、JSON-LDまたはTurtleで保存してください。TurtleはJSON-LDと同じRDF関係をブラウザ内で変換する非公開出力です。履歴への再取込にはJSON/JSON-LDを使用してください。</p>
+    <p>ZAP HANDOFFは記録済みCSP・nosniffの2判定を架空HARへ再構成する機能です。元の通信の復元・独立再検査ではなく、本番のZAP自動実行は行いません。</p>
     <p>ZAP IMPORTは別途取得したTraditional JSONをブラウザ内で処理する機能です。自動検査や対象への接続は行いません。対応するパッシブ検査ルールだけを公式CWE対応表に接続し、未検証の取込結果として出力します。</p>
   </section>;
 }
