@@ -8,7 +8,7 @@
 
 ## 公開LOD教材
 
-[CodeAudit 公開Web安全設定教材LOD](https://codeaudit-331230486346.asia-northeast1.run.app/lod) は架空HTTP応答4種類・7検査項目・28観測のデータセットです。JSON-LD・Turtle・個別URIを認証不要で配信する設計です。通常の監査機能・利用者の結果は従来どおり非公開です。教材は実サイトの検査記録ではありません。独自教材のライセンスはCC BY 4.0（既存ソフトウェアはMIT）。詳細は[公開LOD仕様](docs/public-lod.md)を参照してください。
+[CodeAudit 公開Web安全設定教材LOD](https://codeaudit-331230486346.asia-northeast1.run.app/lod) は架空HTTP応答4種類・7検査項目・28観測のデータセットです。JSON-LD・Turtle・個別URIを認証不要で配信する設計です。[OPEN LOD EXPLORER](https://codeaudit-331230486346.asia-northeast1.run.app/lod/explore) では公開教材のキーワード検索、絞り込み、記録された参照関係の探索ができます。通常の監査機能・利用者の結果は従来どおり非公開です。教材は実サイトの検査記録ではありません。独自教材のライセンスはCC BY 4.0（既存ソフトウェアはMIT）。詳細は[公開LOD仕様](docs/public-lod.md)を参照してください。
 
 ## 使い方
 

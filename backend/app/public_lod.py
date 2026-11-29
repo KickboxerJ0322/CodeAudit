@@ -7,6 +7,7 @@ This module never reads environment variables, logs, reports or databases.
 import html
 import json
 from fastapi.responses import Response
+from app.public_explorer import render as render_explorer, CSP as EXPLORER_CSP
 
 BASE = "https://codeaudit-331230486346.asia-northeast1.run.app"
 NS = BASE + "/vocab#"
@@ -150,6 +151,7 @@ HTML = """<!doctype html><html lang="ja"><meta charset="utf-8">
 CodeAudit contributors に帰属表示してください。独自の教材・対応表のみが対象で、
 参照先の第三者データにはそれぞれの条件が適用されます。</p>
 <p>CWEは参考分類、D3FENDは独自の対策提案。CVEの存在や実際の防御効果は推定しません。</p>
+<p><a href="/lod/explore">OPEN LOD EXPLORER — 公開データを検索・探索</a></p>
 <h2>教材別の判定</h2>
 <table><thead><tr><th>検査ルール</th>"""+"".join(
     f'<th><a href="/id/example/header-v1-{key}">{html.escape(label)}</a></th>'
@@ -165,6 +167,7 @@ CodeAudit contributors に帰属表示してください。独自の教材・対
 # dispatched as a result of a public path.
 def _resources():
     resources = {"/lod": ("text/html", HTML),
+                 "/lod/explore": ("text/html", render_explorer(DOC, BASE, STATES)),
                  "/lod/dataset.jsonld": ("application/ld+json", jsonld(DOC)),
                  "/lod/dataset.ttl": ("text/turtle", turtle(DOC)),
                  "/lod/v1/dataset.jsonld": ("application/ld+json", jsonld(DOC)),
@@ -187,5 +190,5 @@ def public_response(method, path):
         "Content-Length": str(len(body)), "Cache-Control": "public, max-age=300",
         "Access-Control-Allow-Origin": "*", "X-Content-Type-Options": "nosniff",
         "Referrer-Policy": "no-referrer", "X-Frame-Options": "DENY",
-        "Content-Security-Policy": "default-src 'none'; frame-ancestors 'none'; base-uri 'none'; form-action 'none'",
+        "Content-Security-Policy": EXPLORER_CSP if path == "/lod/explore" else "default-src 'none'; frame-ancestors 'none'; base-uri 'none'; form-action 'none'",
     })
