@@ -14,11 +14,12 @@ from urllib.parse import urlsplit
 from app.web_html import read_html, checks as html_checks
 from app.web_libraries import enrich, query_osv, lod_parts
 from app.web_risk import enrich_risk, query_public, risk_lod_parts
+from app.web_gemini import ai_lod_parts
 
 VERIFY_PATH = "/.well-known/codeaudit-verification.txt"
 HOST_PATTERN = re.compile(r"(?=.{1,253}$)(?:[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?\.)+[a-z](?:[a-z0-9-]{0,61}[a-z0-9])?")
 MAX_CHALLENGE_AGE = 86400
-SCOPE_VERSION = "https-root-risk-1"
+SCOPE_VERSION = "https-root-ai-1"
 
 
 class WebAuditError(Exception):
@@ -159,7 +160,7 @@ RULES = {
 }
 
 
-RULESET_VERSION = "https-root-1.4"
+RULESET_VERSION = "https-root-1.5"
 CHECK_NAMES = {
     "verification": "管理権限の確認", "https": "HTTPS・証明書検証", "tls": "TLS接続",
     "certificate": "証明書有効残日数", "http": "HTTP応答",
@@ -186,7 +187,7 @@ def evaluate(status, headers, tls, not_after, html=None):
               "certificate_days_remaining": None, "findings": [], "checks": [], "ruleset_version": RULESET_VERSION, "scope": "HTTPS GET / の応答ヘッダー・限定HTML静的解析",
               "limitations": ["他のページ・ログイン後の通信・JavaScript実行やファイル取得は未検査",
                               "HTMLはUTF-8・非圧縮・256KiB以下のみ。明示的な参照だけを観測し、DOM実行・CSS・srcset等は対象外",
-                              "ZAP自動検査、アクティブ検査、Geminiは未実施",
+                              "ZAP自動検査、アクティブ検査は未実施。Geminiは任意設定の優先順位提案のみ",
                               "OSV照合は対応CDNの明示バージョン候補のみ（最大3件）。ファイル実体・利用状況・悪用可能性は未確認",
                               "設定の指摘は悪用可能性の証明ではありません"]}
     if not_after:
@@ -294,4 +295,5 @@ def as_jsonld(report):
             for c in report["checks"])
     document["schema:hasPart"].extend(lod_parts(report, audit_id))
     document["schema:hasPart"].extend(risk_lod_parts(report, audit_id))
+    document["schema:hasPart"].extend(ai_lod_parts(report, audit_id))
     return document

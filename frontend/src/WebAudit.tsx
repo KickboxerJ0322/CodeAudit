@@ -9,7 +9,8 @@ type LibraryRow = { package: string; version: string; purl: string; state: strin
 type LibraryLookup = { packages: LibraryRow[]; incomplete: boolean; truncated: boolean };
 type RiskRow = { cve: string; nvd: { state: string; cvss: { version: string; score: number; severity: string | null; source: string | null; type: string | null } | null; kev_state: string; kev_date_added: string | null; cwes: string[] }; epss: { state: string; score: number | null; percentile: number | null; date: string | null } };
 type RiskLookup = { candidate_count: number; truncated: boolean; incomplete: boolean; records: RiskRow[]; sources: Record<string, { state: string; queried_at: string; source: string }> };
-type Report = { risk_lookup?: RiskLookup; library_lookup?: LibraryLookup; checks?: Check[]; ruleset_version?: string; origin: string; audited_at: string; http_status: number; tls_version: string | null; certificate_days_remaining: number | null; scope: string; limitations: string[]; findings: Finding[] };
+type AIReview = { state: string; model: string; candidate_count: number; tokens: number | null; message: string; generated_at: string | null; recommendations: { rank: number; id: string; title: string; guidance: string; kind: string }[] };
+type Report = { ai_review?: AIReview; risk_lookup?: RiskLookup; library_lookup?: LibraryLookup; checks?: Check[]; ruleset_version?: string; origin: string; audited_at: string; http_status: number; tls_version: string | null; certificate_days_remaining: number | null; scope: string; limitations: string[]; findings: Finding[] };
 type Audit = { id: string; status: string; message: string; report: Report | null };
 const terminal = ['completed', 'partial', 'failed', 'rejected'];
 
@@ -72,7 +73,7 @@ export default function WebAudit() {
     if (!challenge || !consent || busy || ticket) return;
     setBusy(true); setError('');
     try {
-      const value = await api<Ticket>('/api/web/audits', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ url: challenge.origin, ticket: challenge.ticket, authorized: consent, scope_version: "https-root-risk-1" }) });
+      const value = await api<Ticket>('/api/web/audits', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ url: challenge.origin, ticket: challenge.ticket, authorized: consent, scope_version: "https-root-ai-1" }) });
       setTicket(value); setAudit(undefined);
     } catch (e) { setError(e instanceof Error ? e.message : '検査を開始できません。'); }
     finally { setBusy(false); }
@@ -100,7 +101,7 @@ export default function WebAudit() {
         <p><code>{challenge.content}</code></p>
         <div className="actions"><button className="secondary" onClick={() => save(new Blob([challenge.content + '\n'], { type: 'text/plain;charset=utf-8' }), 'codeaudit-verification.txt')}>確認ファイルを保存 ↓</button></div>
         <p className="muted">有効期限：{new Date(challenge.expires_at * 1000).toLocaleString('ja-JP', { timeZone: 'Asia/Tokyo' })} JST。画面を開いたまま配置してください。</p>
-        <label><input type="checkbox" checked={consent} onChange={e => setConsent(e.target.checked)}/> 管理者から応答ヘッダー・限定HTML静的解析・OSVへのライブラリ名・バージョン、NVD・FIRSTへのCVE番号の照会について明示的な許可を得ています。</label>
+        <label><input type="checkbox" checked={consent} onChange={e => setConsent(e.target.checked)}/> 管理者から応答ヘッダー・限定HTML静的解析・OSVへのライブラリ名・バージョン、NVD・FIRSTへのCVE番号の照会、および管理者が有効化した場合のGeminiへの限定観測データ送信について明示的な許可を得ています。</label>
         <div className="actions"><button className="primary" disabled={!consent || busy || enabled !== true} onClick={() => void start()}>確認・限定検査開始 →</button></div>
       </div>}
       {ticket && <div role="status"><h3>{audit?.message ?? '検査を受け付けました'}</h3><p className="muted">結果は最大24時間・非公開です。再読み込みすると閲覧権限を失います。</p></div>}
@@ -114,13 +115,14 @@ export default function WebAudit() {
       <WebCheckResults checks={report.checks} version={report.ruleset_version}/>
       <LibraryResults lookup={report.library_lookup}/>
       <RiskResults lookup={report.risk_lookup}/>
+      <AIReviewResults review={report.ai_review}/>
       <section className="panel"><h2>設定確認の指摘：{report.findings.length}件</h2>
         {!report.findings.length && <p>{audit?.status === 'partial' ? '部分検査のため指摘の有無を十分に判断できません。' : 'ヘッダーの設定指摘はありません。HTMLの要確認項目は個別判定をご確認ください。安全性の保証ではありません。'}</p>}
         {report.findings.map(f => <article className="panel" key={f.rule_id}><h3>{f.title}</h3><p>{f.evidence}</p><p>{f.remediation}</p><p>関連する弱点分類（参考）：<a href={f.cwe_url} target="_blank" rel="noopener noreferrer">{f.cwe}</a></p></article>)}
         <h3>検査の限界</h3><ul>{report.limitations.map(v => <li key={v}>{v}</li>)}</ul>
       </section>
     </>}
-    <section className="bottom-grid"><article className="panel"><h2>検査範囲</h2><p>HTTPS証明書・TLS、HSTS、CSP、フレーム制御、nosniff、Cookie属性、限定HTML静的解析。対象ホストごと1日3回、サービス全体1日10回、同時1件（確認失敗も含む）。</p></article><article className="panel"><h2>LODとの関連付け</h2><p>設定上の指摘をCWEへの参照とともに出力します。CWEは参考分類であり、CVEや悪用可能性を証明するものではありません。</p><p className="muted">ZAPレポートの読み込みに対応。限定HTML解析・OSV・NVD・EPSS・KEV掲載情報（NVD経由）に対応。自動ZAP検査・Gemini・外部ページ巡回は未実装です。</p></article></section>
+    <section className="bottom-grid"><article className="panel"><h2>検査範囲</h2><p>HTTPS証明書・TLS、HSTS、CSP、フレーム制御、nosniff、Cookie属性、限定HTML静的解析。対象ホストごと1日3回、サービス全体1日10回、同時1件（確認失敗も含む）。</p></article><article className="panel"><h2>LODとの関連付け</h2><p>設定上の指摘をCWEへの参照とともに出力します。CWEは参考分類であり、CVEや悪用可能性を証明するものではありません。</p><p className="muted">ZAPレポートの読み込みに対応。限定HTML解析・OSV・NVD・EPSS・KEV掲載情報（NVD経由）に対応。Geminiによる改善候補の優先順位提案（管理者設定が必要）に対応。自動ZAP検査・外部ページ巡回は未実装です。</p></article></section>
     <ZapImport />
   </>;
 }
@@ -130,7 +132,7 @@ export function WebAuditInfo() {
   return <section className="panel web-audit-info">
     <div className="eyebrow">WEB AUDIT · LIMITED HTTPS CHECK</div>
     <h2>Webサイトの安全設定を確認</h2>
-    <p>管理者が事前登録し、確認ファイルを配置できるHTTPSサイトのみ対象です。確認ファイルとトップページの通常のGET通信（最大2回）だけを使用します。ログイン、巡回、フォーム送信、攻撃的な検査は行いません。トップページのHTMLは最大256KiBを静的解析し、本文・参照URL・スクリプトは保存しません。対応CDNのライブラリ名と明示バージョンのみ最大3件をOSV公開APIへ送信します。一致したCVE番号のみ最大10件をNVD・FIRST EPSSへ各1回の一括照会で送信します。サイトURLは送信しません。</p>
+    <p>管理者が事前登録し、確認ファイルを配置できるHTTPSサイトのみ対象です。確認ファイルとトップページの通常のGET通信（最大2回）だけを使用します。ログイン、巡回、フォーム送信、攻撃的な検査は行いません。トップページのHTMLは最大256KiBを静的解析し、本文・参照URL・スクリプトは保存しません。対応CDNのライブラリ名と明示バージョンのみ最大3件をOSV公開APIへ送信します。一致したCVE番号のみ最大10件をNVD・FIRST EPSSへ各1回の一括照会で送信します。サイトURLは送信しません。Geminiを有効にした場合は、固定の検査項目ID・判定・CVE等の識別子・公開リスク値のみを送信します。AIは既存候補の優先順位を選び、改善方法はCodeAuditの固定文から表示します。</p>
     <p>対象サイトの管理者から検査範囲について明示的な許可を得てください。管理権限の確認は法的・契約上の許可を保証しません。</p>
     <p className="muted">結果は非公開・最大24時間です。必要な結果はJSONまたはJSON-LDで保存してください。</p>
     <p>ZAP IMPORTは別途取得したTraditional JSONをブラウザ内で処理する機能です。自動検査や対象への接続は行いません。対応するパッシブ検査ルールだけを公式CWE対応表に接続し、未検証の取込結果として出力します。</p>
@@ -196,5 +198,22 @@ export function RiskResults({lookup}: {lookup?: RiskLookup}) {
     </>}
     <p className="muted">出典：<a href="https://nvd.nist.gov/" target="_blank" rel="noopener noreferrer">NIST NVD</a> · <a href="https://www.first.org/epss/" target="_blank" rel="noopener noreferrer">FIRST EPSS</a> · <a href="https://www.cisa.gov/known-exploited-vulnerabilities-catalog" target="_blank" rel="noopener noreferrer">CISA KEV</a></p>
     <p className="muted">This product uses data from the NVD API but is not endorsed or certified by the NVD.</p>
+  </section>;
+}
+
+export function AIReviewResults({review}: {review?: AIReview}) {
+  const states: Record<string, string> = {completed:'分析完了', disabled:'無効', not_needed:'優先順位付け対象なし', error:'分析未完了'};
+  return <section className="panel"><h2>Gemini — 改善候補の優先順位</h2>
+    <p className="muted">AIによる確認・対策の順序の提案です。新たな脆弱性を検出するものではありません。改善方法はCodeAuditの固定文であり、AIによる自由記述ではありません。</p>
+    {!review ? <p>旧版の結果：AI分析未記録</p> : <>
+      <p>{states[review.state] ?? '未記録'} ／ {review.model} ／ 候補 {review.candidate_count} 件</p>
+      <p role="status">{review.message}</p>
+      {review.tokens !== null && <p className="muted">計測トークン：{review.tokens.toLocaleString('ja-JP')}</p>}
+      {review.recommendations.map(row => <article className="web-check-row" key={row.id}><div>
+        <h3>{row.rank}. {row.title}</h3><p>{row.guidance}</p>
+        <p className="muted">{row.kind === 'configuration_review' ? '設定の要確認項目' : '公開脆弱性情報の未検証候補'}</p>
+      </div></article>)}
+      {review.state === 'completed' && <p className="muted">最大5件の提案です。未選択候補を安全と判定するものではありません。元の検査結果も確認してください。</p>}
+    </>}
   </section>;
 }
