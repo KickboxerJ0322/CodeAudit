@@ -14,6 +14,7 @@ from fastapi.staticfiles import StaticFiles
 from app.config import ROOT, Settings
 from app.models import AuditRequest
 from app.report import markdown
+from app.public_lod import public_response
 from app.runner import CloudDispatcher, LocalDispatcher, cleanup_orphans
 from app.store import AdmissionError, TERMINAL, authorize, make_store
 
@@ -59,6 +60,11 @@ def create_app(settings=None, store=None, dispatcher=None):
 
     @app.middleware("http")
     async def headers(request, call_next):
+        # Public educational resources are fixed, direct read-only responses.
+        # Never forward a public request into the private API or static UI.
+        public = public_response(request.method, request.url.path)
+        if public is not None:
+            return public
         is_health_probe = request.method == "GET" and request.url.path == "/api/health"
         if basic_credentials is not None and not is_health_probe:
             scheme, _, credentials = request.headers.get("authorization", "").partition(" ")

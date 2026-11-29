@@ -37,6 +37,7 @@ export default function App() {
         <section className="hero"><div className="eyebrow">AI SECURITY CODE REVIEW</div><h1>コードの安全性を、<br/><span>わかりやすく。</span></h1><p>公開GitHubリポジトリのセキュリティをチェック。<br/>問題の理由から直し方まで、日本語で理解できます。</p></section>
                 <div className="section-heading"><h2>コードを、複数の視点から。</h2><span>実行状況・検査範囲はレポートに明示</span></div><section className="features">{[['01', '秘密情報の漏えい', 'APIキーやパスワードがコードに残っていないかを調査します。', 'GITLEAKS'], ['02', '危険なコードと依存関係', '入力値の扱い、認証・認可、ライブラリの脆弱性を確認します。', 'SEMGREP / TRIVY'], ['03', 'リポジトリ全体のAI分析', '全対象ファイルとファイル間の関係を確認し、具体的な修正方法を提案します。', 'GEMINI']].map(([n, title, text, tool]) => <article className="feature" key={n}><span className="feature-num">{n}</span><h3>{title}</h3><p>{text}</p><small>{tool}</small></article>)}</section>
         <WebAuditInfo />
+        <section className="panel"><h2>OPEN LOD DATASET</h2><p>架空のHTTP応答を使った安全設定教材をJSON-LD・Turtleで公開しています。利用者の監査結果とは完全に分離しています。</p><p><a href="/lod" target="_blank" rel="noopener noreferrer">公開LOD教材を開く ↗</a></p></section>
         <section className="panel"><h2>AUDIT HISTORY</h2><p>保存済みの監査結果をブラウザ内で比較し、非公開の要約JSON-LDに出力できます。サーバーの保存期限は変更しません。</p><button className="secondary" onClick={() => setView('history')}>AUDIT HISTORYを開く</button></section>
 
 </> : view === 'audit' && ticket ? <><button className="back" onClick={() => setView('home')}>← ホームに戻る</button><AuditView ticket={ticket}/></> : <>
