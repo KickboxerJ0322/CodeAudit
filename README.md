@@ -3,7 +3,7 @@
 **コードとWebサイトの安全設定を確認し、公開セキュリティデータと結び付ける監査・LOD学習アプリです。**
 
 - [CodeAudit（監査画面）](https://codeaudit-331230486346.asia-northeast1.run.app/) — 管理者が案内するBasic認証が必要です。
-- [公開LOD教材](https://codeaudit-331230486346.asia-northeast1.run.app/lod) · [OPEN LOD EXPLORER](https://codeaudit-331230486346.asia-northeast1.run.app/lod/explore) — 認証不要の教材専用ページです。
+- [公開LOD教材](https://codeaudit-331230486346.asia-northeast1.run.app/lod) · [OPEN LOD EXPLORER](https://codeaudit-331230486346.asia-northeast1.run.app/lod/explore) — 認証不要の教材専用ページです。公開LODトップから両教材、データ探索、SPARQL LAB、データダウンロードに移動できます。
 
 ブラウザで利用します。利用者自身のAPIキーやソフトの導入は不要です。監査画面は非公開で、公開教材とは分離しています。稼働状況・設定・利用上限は実際の環境に依存します。
 

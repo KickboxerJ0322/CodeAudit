@@ -4,8 +4,6 @@ Queries and graph are authored by CodeAudit. Results are computed once when
 the public resources are built, not on HTTP requests. No user-supplied
 SPARQL, SERVICE, FROM, updates, remote parsing or private data access.
 """
-import base64
-import hashlib
 import html
 import json
 
@@ -77,19 +75,7 @@ ORDER BY ?cve ?technique
 LIMIT 100"""),
 )
 
-CSS = """
-:root{color-scheme:dark;background:#0d1119;color:#e5eef9;font-family:system-ui,sans-serif}
-body{max-width:1100px;margin:auto;padding:24px;line-height:1.6}a{color:#91c8ed;overflow-wrap:anywhere}
-nav{display:flex;flex-wrap:wrap;gap:16px}h1,h2{line-height:1.3}h1{font-size:clamp(1.45rem,3vw,2.15rem)}
-section{background:#141c28;border:1px solid #30445e;border-radius:10px;padding:18px;margin:16px 0}
-section:target{border-color:#8bcfff}pre{background:#0d141e;padding:12px;border-radius:6px;overflow:auto;white-space:pre-wrap;overflow-wrap:anywhere}
-.table-wrap{overflow-x:auto}table{border-collapse:collapse;width:100%;font-size:.9rem}th,td{text-align:left;padding:9px;border-bottom:1px solid #30445e;vertical-align:top;overflow-wrap:anywhere}
-td{min-width:95px}th{color:#a7c5e4}summary{cursor:pointer}.muted{color:#b1c2d6}
-@media(max-width:500px){body{padding:12px}section{padding:12px}}
-""".strip()
-STYLE_HASH = base64.b64encode(hashlib.sha256(CSS.encode("utf-8")).digest()).decode("ascii")
-CSP = ("default-src 'none'; style-src 'sha256-" + STYLE_HASH +
-       "'; connect-src 'none'; frame-ancestors 'none'; base-uri 'none'; form-action 'none'")
+from app.public_theme import CSS, CSP, start as page_start, footer as page_footer
 
 def esc(value):
     return html.escape(str(value), quote=True)
@@ -125,19 +111,14 @@ def build_resources(header_turtle, risk_turtle):
         cells = "".join("<tr>"+"".join(
             "<td>"+esc(row.get(c,{}).get("value","未記録"))+"</td>" for c in columns
         )+"</tr>" for row in rows)
-        sections.append(f'<section id="{key}"><h2>{esc(title)}</h2><p>{esc(description)}</p>'
+        sections.append(f'<section class="query-panel" id="{key}"><h2>{esc(title)}</h2><p>{esc(description)}</p>'
                         f'<p>{len(rows)} 件（最大100件）</p><nav>'
                         f'<a href="{path}.rq">SPARQLクエリ (.rq)</a>'
                         f'<a href="{path}.json">SPARQL Results JSON</a></nav>'
                         f'<details><summary>クエリを表示</summary><pre>{esc(query)}</pre></details>'
-                        f'<div class="table-wrap"><table><thead><tr>{head}</tr></thead>'
+                        f'<div class="table-wrap" tabindex="0" role="region" aria-label="{esc(title)}の結果"><table><thead><tr>{head}</tr></thead>'
                         f'<tbody>{cells}</tbody></table></div></section>')
-    page = """<!doctype html><html lang="ja"><head><meta charset="utf-8">
-<meta name="viewport" content="width=device-width,initial-scale=1">
-<title>CodeAudit | SPARQL LAB</title><style>"""+CSS+"""</style></head><body>
-<nav><a href="/lod">Web安全設定教材</a><a href="/lod/risk">脆弱性連携教材</a>
-<a href="/lod/explore">LOD探索</a><a href="/lod/risk/explore">脆弱性LOD探索</a></nav>
-<p class="muted">CodeAudit / PUBLIC EDUCATIONAL DATA · SPARQL 1.1</p>
+    page = page_start("SPARQL LAB", "/lod/sparql") + """<p class="muted">CodeAudit / PUBLIC EDUCATIONAL DATA · SPARQL 1.1</p>
 <h1>SPARQL LAB</h1>
 <p>公開教材の2つのRDFグラフを結合し、RDFLibで実際に実行した6種類のSELECTクエリと結果を公開します。</p>
 <p class="muted">結果は起動時に固定データから計算し、読み取り専用で配信します。任意のSPARQL入力、外部サービスへの問い合わせ、監査DBの検索はできません。
@@ -147,6 +128,6 @@ def build_resources(header_turtle, risk_turtle):
 外部参照URIの取得は不要です。</p>
 <p>クエリ構文：<a href="https://www.w3.org/TR/sparql11-query/" rel="noreferrer">W3C SPARQL 1.1</a></p>
 <ol>"""+ "".join(links)+"""</ol><main>"""+ "".join(sections)+"""</main>
-<footer><p>独自教材：CC BY 4.0 · CodeAudit contributors。第三者情報は元の利用条件に従います。</p></footer></body></html>"""
+"""+page_footer()+"</body></html>"
     resources["/lod/sparql"] = ("text/html", page)
     return resources

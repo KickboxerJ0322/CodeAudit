@@ -3,28 +3,11 @@
 No request data, private audit data, remote contexts, or network requests.
 All relationships are projected from the existing public JSON-LD document.
 """
-import base64
-import hashlib
 import html
 import re
 from collections import defaultdict
 
-CSS = """
-:root{color-scheme:dark;font-family:system-ui,sans-serif;background:#0d1119;color:#e5eef9}
-body{max-width:1100px;margin:auto;padding:24px;line-height:1.6}
-h1,h2,h3{line-height:1.3}h1{font-size:clamp(1.45rem,3vw,2.15rem)}
-a{color:#91c8ed;overflow-wrap:anywhere}a:focus-visible,button:focus-visible,input:focus-visible,select:focus-visible{outline:2px solid #91c8ed;outline-offset:3px}
-nav{display:flex;flex-wrap:wrap;gap:18px}p{overflow-wrap:anywhere}.muted{color:#b1c2d6}
-.filters,.node{border:1px solid #30445e;border-radius:10px;background:#141c28;padding:16px;margin:14px 0}
-.filters{display:grid;grid-template-columns:repeat(auto-fit,minmax(180px,1fr));gap:12px}
-label{display:block;font-size:.9rem}input,select,button{box-sizing:border-box;width:100%;padding:9px;border:1px solid #526780;border-radius:6px;background:#172335;color:#f1f6ff;font:inherit}
-button{cursor:pointer}button:hover{background:#243951}.node h3{margin:0}.node:target{border-color:#8bcfff;box-shadow:0 0 0 2px #8bcfff}
-.node[hidden]{display:none}.tag{font-size:.85rem;color:#a7c5e4}.state-review{color:#ffcf9c}.state-pass{color:#a1e2ce}
-.node ul{padding-left:22px}.node li{margin:.3em 0}.node code{font-size:.85rem;overflow-wrap:anywhere}
-details{margin:10px 0}summary{cursor:pointer}.relations{display:grid;grid-template-columns:repeat(auto-fit,minmax(235px,1fr));gap:16px}
-.stats{display:flex;flex-wrap:wrap;gap:20px}.stats strong{display:block;font-size:1.5rem}
-@media(max-width:500px){body{padding:12px}.node,.filters{padding:12px}}
-""".strip()
+from app.public_theme import CSS, start as page_start, footer as page_footer, policy
 
 SCRIPT = """
 (() => {
@@ -76,11 +59,7 @@ SCRIPT = """
 })();
 """.strip()
 
-def _hash(text):
-    return "'sha256-" + base64.b64encode(hashlib.sha256(text.encode("utf-8")).digest()).decode("ascii") + "'"
-
-CSP = ("default-src 'none'; script-src " + _hash(SCRIPT) + "; style-src " + _hash(CSS)
-       + "; frame-ancestors 'none'; base-uri 'none'; form-action 'none'; connect-src 'none'")
+CSP = policy(SCRIPT)
 
 KINDS = {"dcat:Dataset": ("dataset", "データセット"), "dcat:Distribution": ("distribution", "配布形式"),
          "ca:AuditRule": ("rule", "検査ルール"), "ca:EducationalScenario": ("scenario", "教材"),
@@ -182,11 +161,7 @@ def render(document, base, states, external=None):
                      f'<p><code>{esc(uri)}</code></p><div class="relations"><section><h4>このリソースから</h4>'
                      f'{relations(outgoing[uri],"→")}</section><section><h4>このリソースへの参照</h4>'
                      f'{relations(incoming[uri],"←")}</section></div></details></article>')
-    result = """<!doctype html><html lang="ja"><head><meta charset="utf-8">
-<meta name="viewport" content="width=device-width,initial-scale=1">
-<title>CodeAudit | OPEN LOD EXPLORER</title><style>"""+CSS+"""</style></head><body>
-<nav><a href="/lod">教材比較へ</a><a href="/lod/v1/dataset.jsonld">JSON-LD</a>
-<a href="/lod/v1/dataset.ttl">Turtle</a><a href="/vocab">語彙</a></nav>
+    result = page_start("OPEN LOD EXPLORER", "/lod/risk/explore" if external else "/lod/explore") + """<div class="actions"><a href="/lod/v1/dataset.jsonld">JSON-LD</a><a href="/lod/v1/dataset.ttl">Turtle</a><a href="/vocab">語彙</a></div>
 <p class="muted">CodeAudit / PUBLIC EDUCATIONAL DATA · v1.0</p>
 <h1>OPEN LOD EXPLORER</h1>
 <p>公開教材のリソースを検索し、記録済みの関係を双方向にたどることができます。</p>
@@ -202,11 +177,9 @@ def render(document, base, states, external=None):
 <p id="count" role="status" aria-live="polite">49 / 49 件</p><p id="empty" hidden>一致するリソースがありません。</p>
 <noscript>JavaScriptが無効のため絞り込みはできません。以下の全リソースと関係は閲覧できます。</noscript>
 <main>"""+''.join(cards)+"""</main>
-<footer><p>独自教材・対応表：<a href="https://creativecommons.org/licenses/by/4.0/">CC BY 4.0</a> · CodeAudit contributors</p></footer>
-<script>"""+SCRIPT+"""</script></body></html>"""
+"""+page_footer()+"<script>"+SCRIPT+"</script></body></html>"
 
     if external:
-        result = result.replace('href="/lod">教材比較へ', 'href="/lod/risk">脆弱性教材へ')
         result = result.replace('/lod/v1/dataset.', '/lod/risk/v1/dataset.')
         result = result.replace('架空の期待判定であり、実サイトの監査ではありません。CWEは参考分類、D3FENDは独自提案です。',
                                 '架空の参照例と出典付き公開情報を区別しています。D3FENDは独自提案です。')
