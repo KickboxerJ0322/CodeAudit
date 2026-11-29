@@ -118,25 +118,24 @@ def build(base, context, license_uri):
     return {"@context":context,"@graph":nodes}
 
 
-HTML = """<!doctype html><html lang="ja"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
-<title>CodeAudit 公開脆弱性連携教材</title><h1>CodeAudit 公開脆弱性連携教材LOD</h1>
-<p>架空のライブラリ参照例と、実在する公開アドバイザリ・指標を区別して収録しています。実サイトの監査結果は含みません。</p>
-<p><a href="/lod/risk/explore">公開脆弱性LODを探索</a> |
-<a href="/lod/risk/v1/dataset.jsonld">JSON-LD</a> |
-<a href="/lod/risk/v1/dataset.ttl">Turtle</a> |
-<a href="/id/dataset/risk-education-v1">DCAT</a> | <a href="/vocab">語彙</a></p>
+from app.public_theme import start as page_start, footer as page_footer
+
+HTML = page_start("公開脆弱性連携教材", "/lod/risk") + """<main><div class="hero"><p class="eyebrow">VULNERABILITY EDUCATION / SOURCE-REFERENCED DATA</p><h1>公開脆弱性連携教材LOD</h1><p>架空のライブラリ参照例と、実在する公開アドバイザリ・指標を区別して収録しています。実サイトの監査結果は含みません。</p></div><p class="notice">公開指標は固定スナップショットです。架空の参照候補は実際の導入・悪用可能性を示しません。</p>
+<div class="actions"><a href="/lod/risk/explore">公開脆弱性LODを探索</a>
+<a href="/lod/risk/v1/dataset.jsonld">JSON-LD</a><a href="/lod/risk/v1/dataset.ttl">Turtle</a>
+<a href="/id/dataset/risk-education-v1">DCAT</a><a href="/vocab">語彙</a></div>
 <p><a href="/lod/sparql">SPARQL LAB — RDF問い合わせの実行例</a></p>
 <h2>jQueryの架空参照候補 → 公開情報 → 更新の検討</h2>
-<table><thead><tr><th>情報</th><th>記録</th><th>意味</th></tr></thead><tbody>
+<div class="table-wrap" tabindex="0" role="region" aria-label="公開脆弱性情報の比較"><table><thead><tr><th>情報</th><th>記録</th><th>意味</th></tr></thead><tbody>
 <tr><th>架空の参照版</th><td>jQuery 3.4.1</td><td>実際の導入は未検証</td></tr>
 <tr><th>OSV / CVE</th><td><a href="https://osv.dev/vulnerability/GHSA-gxr4-xjj5-5px2">GHSA-gxr4-xjj5-5px2</a> / CVE-2020-11022</td><td>対象npm版の範囲を照合</td></tr>
 <tr><th>CVSS 3.1</th><td><a href="https://nvd.nist.gov/vuln/detail/CVE-2020-11022">NIST 6.1</a> / OSV掲載 6.9</td><td>異なる評価元の技術的深刻度</td></tr>
 <tr><th>EPSS</th><td><a href="https://api.first.org/data/v1/epss?cve=CVE-2020-11022">99.215%</a>（2026-11-26）</td><td>出典の日付時点の予測確率。現時点の値ではない</td></tr>
 <tr><th>KEV</th><td>NVD掲載情報なし</td><td><a href="https://www.cisa.gov/known-exploited-vulnerabilities-catalog">CISA</a>直接確認なし。悪用の不存在を示さない</td></tr>
 <tr><th>防御技術</th><td><a href="https://d3fend.mitre.org/technique/d3f:SoftwareUpdate/">D3-SU</a></td><td>CodeAudit独自の更新検討提案</td></tr>
-</tbody></table>
+</tbody></table></div>
 <p>当該CVEの歴史的修正版は3.5.0。現時点の最新版推奨ではありません。公開情報の確認日：2026-11-29（EPSSのデータ日付は上記）。</p>
 <p>独自教材は<a href="https://creativecommons.org/licenses/by/4.0/">CC BY 4.0</a>（CodeAudit contributors）。
 第三者情報は出典を明示し、元の利用条件に従います。EPSSはFIRST EPSS SIG / Empirical Securityの公開データです。
 This product uses data from the NVD API but is not endorsed or certified by the NVD.</p>
-<p><a href="/lod">Web安全設定教材に戻る</a></p></html>"""
+<p><a href="/lod">公開LOD教材に戻る</a></p></main>"""+page_footer()+"</body></html>"
