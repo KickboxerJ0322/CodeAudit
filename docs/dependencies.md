@@ -30,3 +30,7 @@
 ローカルの全Python依存とnpm推移依存のメタデータ一覧は `dependency-inventory.json` に生成します。メタデータにUNKNOWNがある項目は原本確認が必要です。Docker内の追加クラウドSDK／Semgrep依存はDocker完成後に別途確認します。
 
 Geminiの初期モデルは `gemini-3.5-flash-lite` です。新規利用の案内は[モデルの廃止・移行情報](https://ai.google.dev/gemini-api/docs/deprecations)、費用上限の確認は[公式料金](https://ai.google.dev/gemini-api/docs/pricing)を参照してください。実APIの利用可否・応答はまだ未検証です。
+
+## SPARQL LAB
+
+RDFLib 7.1.4（[PyPI / BSD-3-Clause](https://pypi.org/project/rdflib/7.1.4/)）を従来のCI専用から実行時依存に追加。固定の公開教材Turtleのみをメモリに読み込み、レビュー済みSELECT例を起動時に実行する。任意クエリ・外部問い合わせ・更新機能は公開しない。推移依存pyparsing 3.2.3をCIロックに追加。依存関係の追加に伴う脆弱性・配布noticeの継続確認が必要。

@@ -9,6 +9,7 @@ import json
 from fastapi.responses import Response
 from app.public_explorer import render as render_explorer, CSP as EXPLORER_CSP
 from app import public_risk_education as risk_education
+from app.public_sparql import build_resources as sparql_resources, CSP as SPARQL_CSP
 
 BASE = "https://codeaudit-331230486346.asia-northeast1.run.app"
 NS = BASE + "/vocab#"
@@ -155,6 +156,7 @@ CodeAudit contributors に帰属表示してください。独自の教材・対
 <p>CWEは参考分類、D3FENDは独自の対策提案。CVEの存在や実際の防御効果は推定しません。</p>
 <p><a href="/lod/explore">OPEN LOD EXPLORER — 公開データを検索・探索</a></p>
 <p><a href="/lod/risk">公開脆弱性連携教材 — OSV・CVE・CVSS・EPSS・KEV・D3FEND</a></p>
+<p><a href="/lod/sparql">SPARQL LAB — RDF問い合わせの実行例</a></p>
 <h2>教材別の判定</h2>
 <table><thead><tr><th>検査ルール</th>"""+"".join(
     f'<th><a href="/id/example/header-v1-{key}">{html.escape(label)}</a></th>'
@@ -183,6 +185,7 @@ def _resources():
     for node in DOC["@graph"] + RISK_DOC["@graph"]:
         path = node["@id"][len(BASE):]
         resources[path] = ("application/ld+json", jsonld({"@context": CONTEXT, **node}))
+    resources.update(sparql_resources(turtle(DOC), turtle(RISK_DOC)))
     return {path: (mime, value.encode("utf-8")) for path,(mime,value) in resources.items()}
 
 
@@ -197,5 +200,5 @@ def public_response(method, path):
         "Content-Length": str(len(body)), "Cache-Control": "public, max-age=300",
         "Access-Control-Allow-Origin": "*", "X-Content-Type-Options": "nosniff",
         "Referrer-Policy": "no-referrer", "X-Frame-Options": "DENY",
-        "Content-Security-Policy": EXPLORER_CSP if path in {"/lod/explore", "/lod/risk/explore"} else "default-src 'none'; frame-ancestors 'none'; base-uri 'none'; form-action 'none'",
+        "Content-Security-Policy": SPARQL_CSP if path == "/lod/sparql" else EXPLORER_CSP if path in {"/lod/explore", "/lod/risk/explore"} else "default-src 'none'; frame-ancestors 'none'; base-uri 'none'; form-action 'none'",
     })

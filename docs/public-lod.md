@@ -48,3 +48,11 @@ DCAT、DCTERMS、Schema.org、PROV-O、RDFS、OWLを使用する。公式CWE URI
 - https://d3fend.mitre.org/technique/d3f:SoftwareUpdate/
 
 値は固定スナップショットであり、実APIによる定期取得・監査・外部RDF推論はしない。一般公開に先立ち運営者が第三者データの条件と帰属表示を確認する。公開データの構造、参照、認証境界、RDF同値性をCIで確認する。
+
+## SPARQL LAB
+
+/lod/sparqlに公開教材2データセットのRDFを結合したSELECT例6種類を追加。RDFLib 7.1.4で起動時に2つの固定Turtle文字列を同じメモリ上のデフォルトグラフに読み込み、実際のSPARQL 1.1 SELECTを実行する。各例はLIMIT 100、結果256KiB上限。固定結果をHTMLの表、.rqのクエリ原文、application/sparql-results+jsonの結果で提供。例IDは review、cwe、comparison、epss、cvss、defense。EPSSの十進文字列はxsd:decimalへ変換して数値比較する。CVSSは評価元別に表示する。教材の判定と実在する公開情報を区別し、EPSS日付と出典を保持する。
+
+GET/HEADの完全一致だけで既存の固定公開リソースとして配信。利用者の任意クエリ、入力パラメータによる実行、SERVICE、FROM、更新、外部コンテキスト、監査DBへのアクセスを提供しない。HTTPリクエストごとのSPARQL実行もない。汎用SPARQL Protocolエンドポイントではない。外部ツールでは2つの版固定Turtleを同じデフォルトグラフに読み込み、.rqを実行して再現できる。CSPは固定CSSハッシュのみ許可し、スクリプト・接続は許可しない。既存データセット、URI、通常の認証を維持。CIで全結果の期待値、再実行との一致、固定公開境界、リンクを検証する。新規Cloud Shell設定なし。本番表示は別途確認。
+
+仕様: https://www.w3.org/TR/sparql11-query/
