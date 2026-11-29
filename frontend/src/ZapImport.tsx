@@ -43,6 +43,7 @@ export default function ZapImport() {
     <h2>ZAP IMPORT</h2>
     <p>許可を得て別途実施したZAPのTraditional JSONレポートを読み込み、対応するパッシブ検査ルールをCWEと関連付けます。</p>
     <p className="muted">ブラウザ内だけで処理。ファイルをサーバーへ送信せず、対象サイトへの接続・ZAP実行も行いません。入力結果は未検証です。対応外ルールは除外します。</p>
+    <p className="muted">開発用の<a href="https://github.com/KickboxerJ0322/CodeAudit/actions/workflows/zap-offline.yml" target="_blank" rel="noopener noreferrer">ZAP OFFLINE LAB</a>では、架空のHTTP応答だけを隔離CIで解析します。成功時の教材用JSONもここで読み込めます（GitHubの閲覧権限が必要）。本番の自動ZAP検査は未実装です。</p>
     <label htmlFor="zap-report">ZAP JSONレポート（最大2MB）</label>
     <input ref={input} id="zap-report" type="file" accept=".json,application/json" onChange={e => void load(e.target.files?.[0])}/>
     <div className="actions"><button type="button" className="secondary" onClick={clear}>読み込み結果を消去</button><button type="button" className="secondary" disabled={!report || busy} onClick={()=>download('jsonld')}>JSON-LD ↓</button><button type="button" className="secondary" disabled={!report || busy} onClick={()=>download('ttl')}>Turtle (.ttl) ↓</button></div>
