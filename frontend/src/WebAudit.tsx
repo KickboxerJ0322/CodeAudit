@@ -1,5 +1,7 @@
 import { useEffect, useState } from 'react';
 import ZapImport from './ZapImport';
+import LodGraphView from './LodGraph';
+import {webGraph} from './lodGraph';
 
 type Challenge = { origin: string; ticket: string; content: string; expires_at: number; verification_url: string };
 type Ticket = { id: string; view_token: string; expires_at: number };
@@ -114,6 +116,7 @@ export default function WebAudit() {
       <section className="panel"><h2>Web監査レポート</h2><p><code>{report.origin}</code></p><p>HTTP {report.http_status} / {report.tls_version ?? 'TLS未確認'} / 証明書残日数：{report.certificate_days_remaining ?? '未確認'}</p><p className="muted">{report.scope} · {new Date(report.audited_at).toLocaleString('ja-JP', { timeZone: 'Asia/Tokyo' })} JST</p>
         <div className="actions"><button className="secondary" onClick={() => void download('json')}>JSON ↓</button><button className="secondary" onClick={() => void download('jsonld')}>JSON-LD ↓</button></div>
       </section>
+      <LodGraphView graph={webGraph(report)}/>
       <WebCheckResults checks={report.checks} version={report.ruleset_version}/>
       <LibraryResults lookup={report.library_lookup}/>
       <RiskResults lookup={report.risk_lookup}/>

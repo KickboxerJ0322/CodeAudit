@@ -1,4 +1,6 @@
 import {useRef,useState} from 'react';
+import LodGraphView from './LodGraph';
+import {historyGraph} from './lodGraph';
 import {MAX_FILES,MAX_FILE_BYTES,MAX_TOTAL_BYTES,parseHistory,mergeHistory,compareWeb,historyJsonLd,checkName,type HistoryRow} from './auditHistory';
 
 const statuses={completed:'完了',partial:'部分監査',failed:'失敗',unknown:'未記録'};
@@ -60,6 +62,7 @@ export default function AuditHistory(){
       <div className="history-table-wrap"><table className="history-table"><thead><tr><th>監査日時</th><th>状態</th><th>指摘件数</th><th>ルール版 / コミット</th><th>操作</th></tr></thead><tbody>
       {selected.map(r=><tr key={r.id}><td>{localDate(r.date)}</td><td>{statuses[r.status]}</td><td>{r.count}</td><td>{r.version??r.commit?.slice(0,12)??'未記録'}</td><td><button type="button" className="secondary" disabled={busy} onClick={()=>remove(r)}>除外</button></td></tr>)}
       </tbody></table></div>
+      {selected.length>0&&<LodGraphView key={group} graph={historyGraph(selected)} history/>}
       {selected.length>=2&&<section className="panel"><h3>直近2件の比較</h3>
         {changes===null?<p>同一ルール版・同一検査項目・完了状態のWebAudit同士ではないため、個別判定の変化は比較しません。件数は参考値です。</p>:<>
           <p>{changes.length? '変化した検査項目':'記録された判定に変化なし'}</p>

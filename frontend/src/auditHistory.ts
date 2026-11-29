@@ -67,7 +67,7 @@ function status(x:unknown): HistoryRow['status'] {
 function version(x:unknown) {
   return typeof x==='string' && /^https-(?:root|headers)-\d{1,3}\.\d{1,3}$/.test(x)?x:null;
 }
-function reference(x:unknown): string|null {
+export function reference(x:unknown): string|null {
   if(typeof x!=='string'||x.length>250) return null;
   const patterns=[
     /^https:\/\/cwe\.mitre\.org\/data\/definitions\/[1-9]\d{0,5}\.html$/,
