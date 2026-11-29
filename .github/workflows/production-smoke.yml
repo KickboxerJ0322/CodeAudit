@@ -1,0 +1,28 @@
+name: CodeAudit Production Smoke
+on:
+  workflow_call:
+    inputs:
+      revision:
+        required: true
+        type: string
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  smoke:
+    if: github.repository == 'KickboxerJ0322/CodeAudit' && (github.event_name != 'workflow_dispatch' || github.ref == 'refs/heads/main')
+    runs-on: ubuntu-latest
+    timeout-minutes: 8
+    steps:
+      - uses: actions/checkout@v5
+        with:
+          ref: ${{ inputs.revision || github.sha }}
+          persist-credentials: false
+      - uses: actions/setup-python@v6
+        with:
+          python-version: '3.12'
+      - name: Install locked test dependencies
+        run: python -m pip install -r backend/requirements.lock
+      - name: Verify public LOD and private authentication boundaries
+        working-directory: backend
+        run: python -m scripts.production_smoke

@@ -106,6 +106,10 @@ React / TypeScript、FastAPI、Cloud Run、専用Cloud Run Jobs、Firestore、Se
 
 [設計](docs/architecture.md) · [セキュリティ](docs/security.md) · [デプロイ](docs/deployment.md) · [テスト履歴](docs/testing.md) · [依存ライセンス](docs/dependencies.md)
 
+## 本番配備後の確認
+
+デプロイ後に別Jobの読み取り専用スモークテストを実行する設計です。公開LOD・配布ファイル・SPARQL結果・認証境界を確認します。監査の起動や認証情報の使用はありません。手動確認は [CodeAudit Production Smoke](https://github.com/KickboxerJ0322/CodeAudit/actions/workflows/production-smoke.yml)（mainと本番が一致している場合）から実行できます。詳細は[テスト手順](docs/testing.md)を参照してください。
+
 ## ライセンス
 
 プログラムはMIT。独自公開教材・対応表・公開用語彙はCC BY 4.0（CodeAudit contributors、データセットURI、ライセンス、変更の明示）。外部参照データには各提供元の条件が適用されます。利用者の監査結果は公開ライセンスの対象ではありません。
