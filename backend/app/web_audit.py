@@ -15,6 +15,7 @@ from app.web_html import read_html, checks as html_checks
 from app.web_libraries import enrich, query_osv, lod_parts
 from app.web_risk import enrich_risk, query_public, risk_lod_parts
 from app.web_gemini import ai_lod_parts
+from app.web_defense import attach_defense, defense_lod_parts
 
 VERIFY_PATH = "/.well-known/codeaudit-verification.txt"
 HOST_PATTERN = re.compile(r"(?=.{1,253}$)(?:[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?\.)+[a-z](?:[a-z0-9-]{0,61}[a-z0-9])?")
@@ -160,7 +161,7 @@ RULES = {
 }
 
 
-RULESET_VERSION = "https-root-1.5"
+RULESET_VERSION = "https-root-1.6"
 CHECK_NAMES = {
     "verification": "管理権限の確認", "https": "HTTPS・証明書検証", "tls": "TLS接続",
     "certificate": "証明書有効残日数", "http": "HTTP応答",
@@ -268,7 +269,8 @@ def inspect(origin, expected, fetcher=fetch_https, pause=time.sleep, query=query
     result = evaluate(*fetcher(origin, "/"))
     result["checks"].insert(0, observation("verification", "pass", "指定確認ファイルの一致を確認"))
     enrich(result, query=query)
-    return enrich_risk(result, query=risk_query)
+    enrich_risk(result, query=risk_query)
+    return attach_defense(result)
 
 
 def as_jsonld(report):
@@ -296,4 +298,5 @@ def as_jsonld(report):
     document["schema:hasPart"].extend(lod_parts(report, audit_id))
     document["schema:hasPart"].extend(risk_lod_parts(report, audit_id))
     document["schema:hasPart"].extend(ai_lod_parts(report, audit_id))
+    document["schema:hasPart"].extend(defense_lod_parts(report, audit_id))
     return document

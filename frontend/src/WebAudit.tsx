@@ -10,7 +10,9 @@ type LibraryLookup = { packages: LibraryRow[]; incomplete: boolean; truncated: b
 type RiskRow = { cve: string; nvd: { state: string; cvss: { version: string; score: number; severity: string | null; source: string | null; type: string | null } | null; kev_state: string; kev_date_added: string | null; cwes: string[] }; epss: { state: string; score: number | null; percentile: number | null; date: string | null } };
 type RiskLookup = { candidate_count: number; truncated: boolean; incomplete: boolean; records: RiskRow[]; sources: Record<string, { state: string; queried_at: string; source: string }> };
 type AIReview = { state: string; model: string; candidate_count: number; tokens: number | null; message: string; generated_at: string | null; recommendations: { rank: number; id: string; title: string; guidance: string; kind: string }[] };
-type Report = { ai_review?: AIReview; risk_lookup?: RiskLookup; library_lookup?: LibraryLookup; checks?: Check[]; ruleset_version?: string; origin: string; audited_at: string; http_status: number; tls_version: string | null; certificate_days_remaining: number | null; scope: string; limitations: string[]; findings: Finding[] };
+type DefenseRef = {kind: 'check' | 'library' | 'advisory' | 'cve'; id: string};
+type DefenseLookup = {mapping_version: string; ontology_version: string; recommendations: {technique_id: string; name: string; label_ja: string; source_url: string; guidance: string; evidence_count: number; evidence_truncated: boolean; evidence_refs: DefenseRef[]}[]};
+type Report = { defense_lookup?: DefenseLookup; ai_review?: AIReview; risk_lookup?: RiskLookup; library_lookup?: LibraryLookup; checks?: Check[]; ruleset_version?: string; origin: string; audited_at: string; http_status: number; tls_version: string | null; certificate_days_remaining: number | null; scope: string; limitations: string[]; findings: Finding[] };
 type Audit = { id: string; status: string; message: string; report: Report | null };
 const terminal = ['completed', 'partial', 'failed', 'rejected'];
 
@@ -116,13 +118,14 @@ export default function WebAudit() {
       <LibraryResults lookup={report.library_lookup}/>
       <RiskResults lookup={report.risk_lookup}/>
       <AIReviewResults review={report.ai_review}/>
+      <DefenseResults lookup={report.defense_lookup} checks={report.checks} libraries={report.library_lookup?.packages}/>
       <section className="panel"><h2>設定確認の指摘：{report.findings.length}件</h2>
         {!report.findings.length && <p>{audit?.status === 'partial' ? '部分検査のため指摘の有無を十分に判断できません。' : 'ヘッダーの設定指摘はありません。HTMLの要確認項目は個別判定をご確認ください。安全性の保証ではありません。'}</p>}
         {report.findings.map(f => <article className="panel" key={f.rule_id}><h3>{f.title}</h3><p>{f.evidence}</p><p>{f.remediation}</p><p>関連する弱点分類（参考）：<a href={f.cwe_url} target="_blank" rel="noopener noreferrer">{f.cwe}</a></p></article>)}
         <h3>検査の限界</h3><ul>{report.limitations.map(v => <li key={v}>{v}</li>)}</ul>
       </section>
     </>}
-    <section className="bottom-grid"><article className="panel"><h2>検査範囲</h2><p>HTTPS証明書・TLS、HSTS、CSP、フレーム制御、nosniff、Cookie属性、限定HTML静的解析。対象ホストごと1日3回、サービス全体1日10回、同時1件（確認失敗も含む）。</p></article><article className="panel"><h2>LODとの関連付け</h2><p>設定上の指摘をCWEへの参照とともに出力します。CWEは参考分類であり、CVEや悪用可能性を証明するものではありません。</p><p className="muted">ZAPレポートの読み込みに対応。限定HTML解析・OSV・NVD・EPSS・KEV掲載情報（NVD経由）に対応。Geminiによる改善候補の優先順位提案（管理者設定が必要）に対応。自動ZAP検査・外部ページ巡回は未実装です。</p></article></section>
+    <section className="bottom-grid"><article className="panel"><h2>検査範囲</h2><p>HTTPS証明書・TLS、HSTS、CSP、フレーム制御、nosniff、Cookie属性、限定HTML静的解析。対象ホストごと1日3回、サービス全体1日10回、同時1件（確認失敗も含む）。</p></article><article className="panel"><h2>LODとの関連付け</h2><p>設定上の指摘をCWEへの参照とともに出力します。CWEは参考分類であり、CVEや悪用可能性を証明するものではありません。</p><p className="muted">ZAPレポートの読み込みに対応。限定HTML解析・OSV・NVD・EPSS・KEV掲載情報（NVD経由）に対応。Geminiによる改善候補の優先順位提案（管理者設定が必要）に対応。MITRE D3FENDの防御技術への参考関連付けに対応。自動ZAP検査・外部ページ巡回は未実装です。</p></article></section>
     <ZapImport />
   </>;
 }
@@ -215,5 +218,31 @@ export function AIReviewResults({review}: {review?: AIReview}) {
       </div></article>)}
       {review.state === 'completed' && <p className="muted">最大5件の提案です。未選択候補を安全と判定するものではありません。元の検査結果も確認してください。</p>}
     </>}
+  </section>;
+}
+
+export function DefenseResults({lookup, checks, libraries}: {lookup?: DefenseLookup; checks?: Check[]; libraries?: LibraryRow[]}) {
+  function label(ref: DefenseRef) {
+    if (ref.kind === 'check') return checks?.find(c => c.rule_id === ref.id)?.name ?? ref.id;
+    if (ref.kind === 'library') {
+      const lib = libraries?.[Number(ref.id)];
+      return lib ? lib.package + ' ' + lib.version : 'ライブラリ候補';
+    }
+    return ref.id;
+  }
+  return <section className="panel"><h2>MITRE D3FEND — 防御技術の参考提案</h2>
+    <p className="muted">公式の技術IDに対するCodeAudit独自の関連付けです。MITRE公式のCVE/CWE対応表ではなく、防御効果・対策済み・脆弱性の存在を保証しません。</p>
+    {!lookup ? <p>旧版の結果：関連付け未記録</p> : <>
+      <p className="muted">D3FEND {lookup.ontology_version} ／ 対応表 {lookup.mapping_version}</p>
+      {!lookup.recommendations.length && <p>対応表に一致する参考提案はありません。未検査項目も確認してください。</p>}
+      {lookup.recommendations.map(row => <article className="panel" key={row.technique_id}>
+        <h3><a href={row.source_url} target="_blank" rel="noopener noreferrer">{row.technique_id} · {row.label_ja}</a></h3>
+        <p className="muted">{row.name}</p><p>{row.guidance}</p>
+        <p>関連する観測・候補：{row.evidence_count}件</p>
+        <ul>{row.evidence_refs.map(ref => <li key={ref.kind + ':' + ref.id}>{label(ref)}{ref.kind === 'check' ? '（要確認）' : '（未検証候補）'}</li>)}</ul>
+        {row.evidence_truncated && <p className="muted">根拠表示は30件までです。元の監査結果をご確認ください。</p>}
+      </article>)}
+    </>}
+    <p className="muted">出典：<a href="https://d3fend.mitre.org/resources/ontology/" target="_blank" rel="noopener noreferrer">MITRE D3FEND Ontology Resources</a>。技術名・ID・URIを参照し、日本語の説明と関連付けはCodeAuditが作成しています。</p>
   </section>;
 }
