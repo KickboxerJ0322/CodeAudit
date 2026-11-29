@@ -15,7 +15,8 @@ test('only two states reconstructed; no source data copied',()=>{
   expect(e.response.headers.find(h=>h.name==='X-Content-Type-Options')?.value).toBe('nosniff');
   expect(e.response.cookies).toEqual([]);
   expect(JSON.stringify(result)).not.toMatch(/PRIVATE_|private\.example/);
-  expect(buildZapHandoff(fixture('review','pass'))).toEqual(buildZapHandoff({...fixture(),origin:'https://other.example',http_status:204}));
+  const other={...fixture(),origin:'https://other.example',http_status:204};
+  expect(buildZapHandoff(fixture('review','pass'))).toEqual(buildZapHandoff(other));
 });
 test('unknown scope, missing or contradictory states never reconstructed',()=>{
   const r=fixture();
