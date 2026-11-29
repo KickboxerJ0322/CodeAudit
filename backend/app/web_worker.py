@@ -25,6 +25,7 @@ def run(audit_id, db, settings, inspector=inspect, reviewer=review):
         reviewer(report, settings, row["deadline"])
         report.update(audit_id=audit_id, origin=origin, audited_at=datetime.now(timezone.utc).isoformat())
         status = "completed" if 200 <= report["http_status"] < 300 and report.get("html_state") in {"pass", "not_applicable"} and not report.get("library_lookup", {}).get("incomplete") and not report.get("risk_lookup", {}).get("incomplete") and report.get("ai_review", {}).get("state") != "error" else "partial"
+        report["audit_status"] = status
         db.update(audit_id, status=status, report=report,
                   steps={"verification": "completed", "http": status, "report": "completed"},
                   message="限定検査完了" if status == "completed" else "部分検査：正常応答・限定HTML解析・公開脆弱性データ照合・任意AI分析の一部が未完了です")

@@ -286,6 +286,8 @@ def as_jsonld(report):
                  "dct:references": {"@id": f["cwe_url"]}, "schema:text": f["remediation"]}
                 for f in report["findings"]]}
 
+    if report.get("audit_status") in {"completed", "partial", "failed"}:
+        document["ca:auditStatus"] = report["audit_status"]
     # Older reports lack checks: never synthesize successful observations.
     if "checks" in report:
         document["schema:version"] = report.get("ruleset_version", "unknown")
