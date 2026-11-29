@@ -33,7 +33,7 @@ def policy(script=None):
 CSP = policy()
 
 NAV = (("/lod", "公開LOD"), ("/lod/risk", "脆弱性教材"), ("/lod/explore", "設定データ探索"),
-       ("/lod/risk/explore", "脆弱性データ探索"), ("/lod/sparql", "SPARQL LAB"))
+       ("/lod/risk/explore", "脆弱性データ探索"), ("/lod/sparql", "SPARQL LAB"), ("/lod/use-cases", "活用事例"))
 
 def header(active):
     links = "".join(

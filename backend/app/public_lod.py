@@ -11,6 +11,7 @@ from app.public_explorer import render as render_explorer, CSP as EXPLORER_CSP
 from app import public_risk_education as risk_education
 from app.public_sparql import build_resources as sparql_resources, CSP as SPARQL_CSP
 from app.public_theme import start as page_start, footer as page_footer, CSP as PUBLIC_CSP
+from app.public_use_cases import render as render_use_cases
 
 BASE = "https://codeaudit-331230486346.asia-northeast1.run.app"
 NS = BASE + "/vocab#"
@@ -160,7 +161,8 @@ HTML = page_start("OPEN LOD DATASET", "/lod") + """<main><div class="hero">
 <p><a href="/id/dataset/risk-education-v1">DCATメタデータ</a></p></section>
 <section class="tile"><p class="eyebrow">03 / REUSE</p><h3>SPARQL LAB</h3>
 <p>2つのRDFを結合した固定SELECT例6種類。クエリ原文と結果を取得して外部ツールで再現できます。</p>
-<div class="actions"><a href="/lod/sparql">問い合わせ例</a><a href="/vocab">公開語彙</a></div></section></div>
+<div class="actions"><a href="/lod/sparql">問い合わせ例</a><a href="/vocab">公開語彙</a></div></section>
+<section class="tile"><p class="eyebrow">04 / USE CASES</p><h3>LOD USE CASES</h3><p>設定改善、対策の優先順位、根拠の追跡を3つの事例で学びます。</p><div class="actions"><a href="/lod/use-cases">活用事例を読む</a></div></section></div>
 <section class="panel" id="comparison"><h2>Web安全設定教材 — 判定比較</h2>
 <p class="muted">教材版1.0 / 検査ルール版 https-root-1.6。CWEは参考分類、D3FENDは独自提案です。</p>
 <div class="table-wrap" tabindex="0" role="region" aria-label="教材別の判定比較"><table><thead><tr><th scope="col">検査ルール</th>"""+ "".join(
@@ -195,6 +197,7 @@ def _resources():
         path = node["@id"][len(BASE):]
         resources[path] = ("application/ld+json", jsonld({"@context": CONTEXT, **node}))
     resources.update(sparql_resources(turtle(DOC), turtle(RISK_DOC)))
+    resources['/lod/use-cases'] = ('text/html', render_use_cases(resources, RISK_DOC))
     return {path: (mime, value.encode("utf-8")) for path,(mime,value) in resources.items()}
 
 

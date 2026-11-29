@@ -36,7 +36,7 @@ def test_common_navigation_theme_and_security():
         assert "script-src" in response.headers["content-security-policy"] if path.endswith("/explore") else "script-src" not in response.headers["content-security-policy"]
         for href in page.links:
             if href.startswith("#"):assert href[1:] in page.ids
-            elif href.startswith("/"):assert href=="/" or href in RESOURCES
+            elif href.startswith("/"):assert href=="/" or href.split("#",1)[0] in RESOURCES
         assert public_response("POST",path) is None
     assert public_response("GET","/lod").headers["content-security-policy"]==CSP
     assert public_response("GET","/lod/risk").headers["content-security-policy"]==CSP
