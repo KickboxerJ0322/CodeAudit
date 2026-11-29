@@ -19,3 +19,18 @@ for(const [name,doc] of Object.entries({web,history,zap})){
   writeFileSync(join(dir,name+'.jsonld'),JSON.stringify(doc));
   writeFileSync(join(dir,name+'.ttl'),toTurtle(doc));
 }
+
+if(process.argv.includes('--integration')){
+  const raw=readFileSync(join(dir,'web-integration.json'),'utf8');
+  const ld=readFileSync(join(dir,'web-integration.jsonld'),'utf8');
+  const a=parseHistory(raw),b=parseHistory(ld);
+  deepStrictEqual([a.id,a.target,a.date,a.status,a.version,a.count],[b.id,b.target,b.date,b.status,b.version,b.count]);
+  deepStrictEqual(a.checks?.map(c=>[c.id,c.state]),b.checks?.map(c=>[c.id,c.state]));
+  const graph=webGraph(JSON.parse(raw));
+  for(const relation of ['cve_alias','nvd_weakness','suggested_countermeasure','ai_priority']){
+    ok(graph.edges.some(e=>e.relation===relation),'Missing recorded relationship: '+relation);
+  }
+  ok(graph.nodes.some(n=>n.label==='EPSS'),'Missing EPSS observation');
+  writeFileSync(join(dir,'web-integration.ttl'),toTurtle(JSON.parse(ld)));
+  console.log('Backend export -> history, graph, Turtle verified');
+}
