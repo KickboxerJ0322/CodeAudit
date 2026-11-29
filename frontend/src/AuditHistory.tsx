@@ -52,7 +52,7 @@ export default function AuditHistory(){
   return <section className="panel audit-history">
     <h2>AUDIT HISTORY</h2>
     <p>手元に保存したCODE AUDITのJSON、WEB AUDITのJSON / JSON-LDを読み込み、対象ごとに時系列で確認します。</p>
-    <p className="muted">ブラウザ内のメモリのみ。ファイルのサーバー送信、履歴の永続保存、外部リンクの取得は行いません。画面移動・再読み込みで消えます。読み込んだレポートの真正性は検証していません。</p>
+    <p className="muted">ブラウザ内のメモリのみ。ファイルのサーバー送信、履歴の永続保存、外部リンクの取得は行いません。アプリ内の画面移動では保持し、ページ再読み込み・終了または履歴の消去で消えます。読み込んだレポートの真正性は検証していません。</p>
     <label htmlFor="history-files">保存済み監査レポート（最大20件・1件2MiB）</label>
     <input id="history-files" ref={input} type="file" multiple accept=".json,.jsonld,application/json,application/ld+json" disabled={busy} onChange={e=>void load(e.target.files)}/>
     <div className="actions"><button type="button" className="secondary" disabled={!rows.length&&!busy} onClick={clear}>履歴を消去</button><button type="button" className="secondary" disabled={!rows.length||busy} onClick={()=>download('jsonld')}>全履歴 JSON-LD ↓（非公開用）</button><button type="button" className="secondary" disabled={!rows.length||busy} onClick={()=>download('ttl')}>全履歴 Turtle ↓（非公開用）</button></div>

@@ -1,5 +1,5 @@
 // A local visualization projection of recorded relationships, not RDF inference.
-import {checkName,reference,type HistoryRow} from './auditHistory';
+import {checkName,reference,type HistoryRow} from './auditHistory.ts';
 
 export type NodeKind = 'report'|'check'|'library'|'advisory'|'cve'|'cwe'|'risk'|'defense'|'ai'|'source';
 export type GraphNode = {id:string;kind:NodeKind;label:string;detail?:string;url?:string};

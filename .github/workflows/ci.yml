@@ -32,8 +32,9 @@ jobs:
       - name: Verify Turtle and JSON-LD RDF equivalence (test-only)
         run: |
           python -m pip install rdflib==7.1.4
-          node frontend/scripts/turtle-fixtures.ts "$RUNNER_TEMP/codeaudit-rdf"
-          python frontend/scripts/check_turtle.py "$RUNNER_TEMP/codeaudit-rdf"
+          (cd backend && python scripts/integration_fixture.py "$RUNNER_TEMP/codeaudit-rdf")
+          node frontend/scripts/turtle-fixtures.ts "$RUNNER_TEMP/codeaudit-rdf" --integration
+          python frontend/scripts/check_turtle.py "$RUNNER_TEMP/codeaudit-rdf" --integration
           cd backend
           python -m pytest -q tests/test_public_lod_rdf.py
       - run: docker build --target local -t codeaudit-ci .
