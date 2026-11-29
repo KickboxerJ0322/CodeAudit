@@ -71,13 +71,17 @@ AUDIT HISTORYではCODE AUDITのJSON、WEB AUDITのJSON・JSON-LDを最大20件�
 | DCAT | [/id/dataset/header-education-v1](https://codeaudit-331230486346.asia-northeast1.run.app/id/dataset/header-education-v1) |
 | 語彙 | [/vocab](https://codeaudit-331230486346.asia-northeast1.run.app/vocab) |
 
-データはDCAT、DCTERMS、Schema.org、PROV-O、RDFS、OWLと独自語彙を使用。CWE/D3FENDへの関係は独自の参考付けであり、公式の直接対応や防御効果の保証ではありません。公開データと監査DBは分離しています。任意SPARQLや外部RDFの自動取得は未実装です。詳細は[公開LOD仕様](docs/public-lod.md)。
+データはDCAT、DCTERMS、Schema.org、PROV-O、RDFS、OWLと独自語彙を使用。CWE/D3FENDへの関係は独自の参考付けであり、公式の直接対応や防御効果の保証ではありません。公開データと監査DBは分離しています。固定のSPARQL SELECT例に対応します。任意SPARQLや外部RDFの自動取得は未実装です。詳細は[公開LOD仕様](docs/public-lod.md)。
 
 ### 公開脆弱性連携教材（第2データセット）
 
 [教材](https://codeaudit-331230486346.asia-northeast1.run.app/lod/risk) · [探索](https://codeaudit-331230486346.asia-northeast1.run.app/lod/risk/explore) · [JSON-LD](https://codeaudit-331230486346.asia-northeast1.run.app/lod/risk/v1/dataset.jsonld) · [Turtle](https://codeaudit-331230486346.asia-northeast1.run.app/lod/risk/v1/dataset.ttl)
 
 既存のヘッダー教材と別に、架空のjQuery参照例とCVE-2020-11022の公開情報を結び付ける教材を追加。12の教材RDFリソース・9の外部参照先。OSVの対象範囲、NIST/OSVのCVSS、2026-11-26のFIRST EPSS、NVD経由のKEV掲載情報、D3FENDの独自提案を出典付きで区別。現時点のリスク評価ではありません。既存のv1 URIとデータは維持します。
+
+### SPARQL LAB
+
+[SPARQL LAB](https://codeaudit-331230486346.asia-northeast1.run.app/lod/sparql) では公開教材2データセットに対してRDFLibで実行した6つのSELECT例と結果を表示します。クエリ原文（.rq）とSPARQL Results JSONを取得できます。起動時の固定結果を配信する読み取り専用教材で、任意クエリの受付・外部問い合わせ・監査DB検索は行いません。
 
 ## 利用制限と保存
 

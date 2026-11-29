@@ -125,6 +125,7 @@ HTML = """<!doctype html><html lang="ja"><meta charset="utf-8"><meta name="viewp
 <a href="/lod/risk/v1/dataset.jsonld">JSON-LD</a> |
 <a href="/lod/risk/v1/dataset.ttl">Turtle</a> |
 <a href="/id/dataset/risk-education-v1">DCAT</a> | <a href="/vocab">語彙</a></p>
+<p><a href="/lod/sparql">SPARQL LAB — RDF問い合わせの実行例</a></p>
 <h2>jQueryの架空参照候補 → 公開情報 → 更新の検討</h2>
 <table><thead><tr><th>情報</th><th>記録</th><th>意味</th></tr></thead><tbody>
 <tr><th>架空の参照版</th><td>jQuery 3.4.1</td><td>実際の導入は未検証</td></tr>
