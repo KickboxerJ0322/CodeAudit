@@ -15,3 +15,5 @@ WEB AUDIT画面下部で、利用者が別途許可された環境で取得し�
 ## ZAP OFFLINE LAB
 
 [隔離検証](zap-offline-lab.md) をCIに追加。固定の架空HARのみをZAP本体に入力し、ネットワーク遮断下で実行する構成。実サイトの記録や本番WebAuditは扱わず、検証成功時の教材用artifactを既存ZAP IMPORTで利用できる。本番統合は未実装。
+
+ZAP HANDOFFは既存WebAuditのCSP/nosniff判定だけを架空HARに再構成するブラウザ機能。実際の通信ではなく、独立した再検査ではない。詳細は[ZAP OFFLINE LAB](zap-offline-lab.md)。

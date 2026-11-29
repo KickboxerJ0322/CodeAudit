@@ -52,7 +52,7 @@ Gitleaksは秘密情報らしい値、Semgrepは危険なコードの書き方�
 
 ## ZAP IMPORT / AUDIT HISTORY
 
-ZAP IMPORTは管理者の許可を得て別途取得したTraditional JSONをブラウザ内で処理し、対応するパッシブルール14種類を参考分類と関連付けます。クラウドでZAP本体を自動実行する機能は未実装です。開発用の [ZAP OFFLINE LAB](docs/zap-offline-lab.md) では、ネットワーク遮断CIで固定の架空HARを自動解析し、取り込み・LOD出力を検証します。実サイトには接続しません。
+ZAP IMPORTは管理者の許可を得て別途取得したTraditional JSONをブラウザ内で処理し、対応するパッシブルール14種類を参考分類と関連付けます。WEB AUDITのZAP HANDOFFでは、記録済みCSP・nosniff判定だけを架空HARに再構成できます。元のURL・ヘッダー値・HTML・認証情報は出力しません。独立した再検査ではありません。クラウドでZAP本体を自動実行する機能は未実装です。開発用の [ZAP OFFLINE LAB](docs/zap-offline-lab.md) では、ネットワーク遮断CIで固定の架空HARを自動解析し、取り込み・LOD出力を検証します。実サイトには接続しません。
 
 AUDIT HISTORYではCODE AUDITのJSON、WEB AUDITのJSON・JSON-LDを最大20件読み込みます（1件2MiB、一括10MiB）。同じ対象・ルール版・項目集合・完了状態のWebAuditだけ個別判定を比較します。履歴は要約であり、元レポート全文の統合ではありません。元ファイルを保存してください。Turtle・一括履歴・ZAP出力の再取込は未対応です。
 
