@@ -1,4 +1,5 @@
 import { useRef, useState } from 'react';
+import {turtleBlob} from './rdfTurtle';
 import { CATALOG_VERSION, MAX_ZAP_BYTES, parseZapReport, zapJsonLd, zapRuleUrl, cweUrl, type ZapProjection } from './zapImport';
 
 const risks = ['情報', '低', '中', '高'];
@@ -27,13 +28,16 @@ export default function ZapImport() {
     setReport(undefined); setError(''); setBusy(false);
     if (input.current) input.current.value = '';
   }
-  function download() {
+  function download(format:'jsonld'|'ttl') {
     if (!report) return;
-    const blob = new Blob([JSON.stringify(zapJsonLd(report, crypto.randomUUID()), null, 2)], { type: 'application/ld+json' });
-    const url = URL.createObjectURL(blob);
-    const link = document.createElement('a');
-    link.href = url; link.download = 'codeaudit-zap-import.jsonld'; link.click();
-    setTimeout(() => URL.revokeObjectURL(url), 1000);
+    try {
+      const doc=zapJsonLd(report,crypto.randomUUID());
+      const blob=format==='ttl'?turtleBlob(doc):new Blob([JSON.stringify(doc,null,2)],{type:'application/ld+json'});
+      const url=URL.createObjectURL(blob);
+      const link=document.createElement('a');
+      link.href=url; link.download='codeaudit-zap-import.'+format; link.click();
+      setTimeout(()=>URL.revokeObjectURL(url),1000);
+    } catch {setError('出力できませんでした。形式・出力上限を確認してください。');}
   }
   return <section className="panel zap-import">
     <h2>ZAP IMPORT</h2>
@@ -41,7 +45,7 @@ export default function ZapImport() {
     <p className="muted">ブラウザ内だけで処理。ファイルをサーバーへ送信せず、対象サイトへの接続・ZAP実行も行いません。入力結果は未検証です。対応外ルールは除外します。</p>
     <label htmlFor="zap-report">ZAP JSONレポート（最大2MB）</label>
     <input ref={input} id="zap-report" type="file" accept=".json,application/json" onChange={e => void load(e.target.files?.[0])}/>
-    <div className="actions"><button type="button" className="secondary" onClick={clear}>読み込み結果を消去</button><button type="button" className="secondary" disabled={!report || busy} onClick={download}>JSON-LD ↓</button></div>
+    <div className="actions"><button type="button" className="secondary" onClick={clear}>読み込み結果を消去</button><button type="button" className="secondary" disabled={!report || busy} onClick={()=>download('jsonld')}>JSON-LD ↓</button><button type="button" className="secondary" disabled={!report || busy} onClick={()=>download('ttl')}>Turtle (.ttl) ↓</button></div>
     {busy && <p role="status">読み込み中…</p>}
     {error && <p role="alert" className="error">{error}</p>}
     {report && <>
@@ -56,6 +60,6 @@ export default function ZapImport() {
         </div><span className="badge check-not_tested">取込・未検証</span>
       </article>)}</div>
     </>}
-    <p className="muted">JSON-LDには識別子・対応表・申告値のみを含めます。利用者自身が非公開で管理してください。読み込み結果は画面を閉じると失われます。</p>
+    <p className="muted">JSON-LD / Turtleには識別子・対応表・申告値のみを含めます。利用者自身が非公開で管理してください。読み込み結果は画面を閉じると失われます。</p>
   </section>;
 }

@@ -1,4 +1,5 @@
 import {useRef,useState} from 'react';
+import {turtleBlob} from './rdfTurtle';
 import LodGraphView from './LodGraph';
 import {historyGraph} from './lodGraph';
 import {MAX_FILES,MAX_FILE_BYTES,MAX_TOTAL_BYTES,parseHistory,mergeHistory,compareWeb,historyJsonLd,checkName,type HistoryRow} from './auditHistory';
@@ -37,10 +38,13 @@ export default function AuditHistory(){
   }
   function clear(){sequence.current++;current.current=[];setRows([]);setGroup('');setMessages([]);setBusy(false);if(input.current)input.current.value='';}
   function remove(row:HistoryRow){const next=current.current.filter(r=>r.id!==row.id||r.kind!==row.kind);current.current=next;setRows(next);setGroup(prev=>next.some(r=>groupKey(r)===prev)?prev:next.length?groupKey(next[0]):'');}
-  function download(){
+  function download(format:'jsonld'|'ttl'){
     if(!rows.length)return;
-    const blob=new Blob([JSON.stringify(historyJsonLd(rows,crypto.randomUUID()),null,2)],{type:'application/ld+json'});
-    const url=URL.createObjectURL(blob);const link=document.createElement('a');link.href=url;link.download='codeaudit-history-private.jsonld';link.click();setTimeout(()=>URL.revokeObjectURL(url),1000);
+    try{
+      const doc=historyJsonLd(rows,crypto.randomUUID());
+      const blob=format==='ttl'?turtleBlob(doc):new Blob([JSON.stringify(doc,null,2)],{type:'application/ld+json'});
+      const url=URL.createObjectURL(blob);const link=document.createElement('a');link.href=url;link.download='codeaudit-history-private.'+format;link.click();setTimeout(()=>URL.revokeObjectURL(url),1000);
+    }catch{setMessages(['出力できませんでした。形式・出力上限を確認してください。']);}
   }
   const groups=[...new Set(rows.map(groupKey))];
   const selected=rows.filter(r=>groupKey(r)===group);
@@ -51,7 +55,7 @@ export default function AuditHistory(){
     <p className="muted">ブラウザ内のメモリのみ。ファイルのサーバー送信、履歴の永続保存、外部リンクの取得は行いません。画面移動・再読み込みで消えます。読み込んだレポートの真正性は検証していません。</p>
     <label htmlFor="history-files">保存済み監査レポート（最大20件・1件2MiB）</label>
     <input id="history-files" ref={input} type="file" multiple accept=".json,.jsonld,application/json,application/ld+json" disabled={busy} onChange={e=>void load(e.target.files)}/>
-    <div className="actions"><button type="button" className="secondary" disabled={!rows.length&&!busy} onClick={clear}>履歴を消去</button><button type="button" className="secondary" disabled={!rows.length||busy} onClick={download}>全履歴 JSON-LD ↓（非公開用）</button></div>
+    <div className="actions"><button type="button" className="secondary" disabled={!rows.length&&!busy} onClick={clear}>履歴を消去</button><button type="button" className="secondary" disabled={!rows.length||busy} onClick={()=>download('jsonld')}>全履歴 JSON-LD ↓（非公開用）</button><button type="button" className="secondary" disabled={!rows.length||busy} onClick={()=>download('ttl')}>全履歴 Turtle ↓（非公開用）</button></div>
     {busy&&<p role="status">読み込み中…</p>}
     {messages.length>0&&<div role="alert" className="error">{messages.map((m,i)=><p key={i}>{m}</p>)}</div>}
     <p>読み込み済み {rows.length} / {MAX_FILES} 件</p>
@@ -77,6 +81,6 @@ export default function AuditHistory(){
         <p className="muted">取り込み結果は未検証です。</p>
       </details>)}
     </>}
-    <p className="muted">一括JSON-LDは対象URL・日時・件数・判定・限定した公開データ参照を含む非公開の要約データです。元のレポート全文やリスク値・AI提案の全文は保持しません。一般公開しないでください。元ファイルは別途保存してください。</p>
+    <p className="muted">一括JSON-LD / Turtleは対象URL・日時・件数・判定・限定した公開データ参照を含む非公開の要約データです。元のレポート全文やリスク値・AI提案の全文は保持しません。一般公開しないでください。元ファイルは別途保存してください。Turtleと一括出力の再取込には未対応です。</p>
   </section>;
 }
