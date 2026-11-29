@@ -15,7 +15,7 @@ spec:
           containers:
             - image: asia-northeast1-docker.pkg.dev/jumpeicloud/codeaudit/worker:REPLACE_COMMIT_SHA
               resources:
-                limits: {cpu: '2', memory: 2Gi}
+                limits: {cpu: '2', memory: 8Gi}
               env:
                 - {name: GOOGLE_CLOUD_PROJECT, value: jumpeicloud}
                 - {name: CODEAUDIT_STORE, value: firestore}
