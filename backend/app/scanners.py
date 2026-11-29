@@ -6,6 +6,7 @@ import shutil
 import signal
 import subprocess
 import re
+import time
 from pathlib import Path
 
 from app.config import Settings
@@ -118,7 +119,7 @@ def cloud_run_job_rule_not_applicable(repo, file, rule):
     return versions == ["run.googleapis.com/v1"] and kinds == ["Job"]
 
 
-async def scan(repo: Repository, work: Path, settings: Settings) -> tuple[list[dict], list[dict], list[str]]:
+async def scan(repo: Repository, work: Path, settings: Settings, on_progress=None) -> tuple[list[dict], list[dict], list[str]]:
     findings, statuses, secrets = [], [], []
     root = work / "scan-source"
     root.mkdir()
@@ -140,8 +141,13 @@ async def scan(repo: Repository, work: Path, settings: Settings) -> tuple[list[d
         executable = shutil.which(binary)
         status = {"tool": tool, "status": "failed", "message": "", "scanned_files": [], "unscanned_files": [], "rule_scope": "", "rejected_findings": 0, "location_diagnostics": [], "not_applicable_findings": []}
         statuses.append(status)
+        started = time.monotonic()
+        if on_progress:
+            on_progress(tool, "running", 0)
         if not executable:
             status.update(status="unavailable", message="ツール未導入のため未検査です")
+            if on_progress:
+                on_progress(tool, "unavailable", round(time.monotonic()-started, 1))
             continue
         output = work / f"{tool}.json"
         if tool == "gitleaks":
@@ -227,10 +233,14 @@ async def scan(repo: Repository, work: Path, settings: Settings) -> tuple[list[d
                     status.update(status="partial", message="実在パス・行番号の根拠を確認できない検出を除外しました")
             if status["status"] == "failed":
                 status.update(status="completed", message="設定されたルールで検査を実行しました")
-        except (OSError, ValueError, TypeError, KeyError, TimeoutError):
-            status.update(status="failed", message="ツール実行・JSON検証・時間制限のいずれかで失敗しました。未検査として扱います")
+        except TimeoutError:
+            status.update(status="failed", message=f"ツールの時間制限（{settings.tool_timeout_seconds}秒）を超えました。未検査として扱います")
+        except (OSError, ValueError, TypeError, KeyError):
+            status.update(status="failed", message="ツール実行またはJSON検証に失敗しました。未検査として扱います")
         finally:
             output.unlink(missing_ok=True)
+        if on_progress:
+            on_progress(tool, status["status"], round(time.monotonic()-started, 1))
     # A later tool's finding must never expose a secret discovered by Gitleaks.
     findings = scrub(findings, secrets)
     return findings, statuses, secrets

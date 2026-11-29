@@ -102,3 +102,16 @@ def test_nonapplicable_checks_are_recorded_not_silently_ignored(settings, tmp_pa
     assert trivy['status'] == 'completed'
     assert len(trivy['not_applicable_findings']) == 2
     assert all(f['file'] == 'job.yaml' for f in trivy['not_applicable_findings'])
+
+
+def test_progress_and_timeout_never_claim_success(settings, tmp_path, monkeypatch):
+    repo = Repository('https://github.com/a/b', 'a' * 40, tmp_path / 'source', {'a.py': 'x\n'}, [], 1, 1)
+    monkeypatch.setattr('app.scanners.shutil.which', lambda name: name)
+    async def timed_out(*args):
+        raise TimeoutError()
+    monkeypatch.setattr('app.scanners.run_process', timed_out)
+    events = []
+    findings, tools, _ = asyncio.run(scan(repo, tmp_path, settings, on_progress=lambda *a: events.append(a)))
+    assert not findings
+    assert [(a,b) for a,b,_ in events] == [(name,state) for name in ("gitleaks","semgrep","trivy") for state in ("running","failed")]
+    assert all(t["status"]=="failed" and "時間制限" in t["message"] for t in tools)

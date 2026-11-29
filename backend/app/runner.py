@@ -50,7 +50,23 @@ async def run_audit(audit_id, store, settings, fetcher=fetch_repository, scanner
                           target_line_count=sum(len(t.splitlines()) for t in repo.files.values()))
             progress("github", "completed", "GitHub取得が完了しました")
             progress("static", "running", "静的解析ツールで検査しています")
-            static, tools, secrets = await scanner(repo, work, settings)
+            def scanner_progress(tool, state, elapsed):
+                names = {"gitleaks": "Gitleaks", "semgrep": "Semgrep", "trivy": "Trivy"}
+                labels = {"running": "実行中", "completed": "完了", "partial": "部分検査",
+                          "failed": "失敗", "unavailable": "未導入"}
+                # Only fixed tool/state identifiers and measured durations. No source or IDs.
+                name, label = names[tool], labels[state]
+                detail = f"静的解析：{name} {label}"
+                if state == "running":
+                    detail += f"（1ツール最大{settings.tool_timeout_seconds}秒）"
+                else:
+                    detail += f"（{elapsed:.1f}秒）"
+                print(f"codeaudit scanner={tool} state={state} elapsed_seconds={elapsed:.1f}", flush=True)
+                progress("static", "running", detail)
+            if scanner is scan:
+                static, tools, secrets = await scanner(repo, work, settings, on_progress=scanner_progress)
+            else:
+                static, tools, secrets = await scanner(repo, work, settings)
             report.update(findings=static, tools=tools)
             static_ok = all(tool["status"] == "completed" for tool in tools) and len(tools) == 3
             progress("static", "completed" if static_ok else "partial", "静的解析を終了しました。未検査項目はレポートに記録します")

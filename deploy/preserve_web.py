@@ -71,13 +71,18 @@ def prepare(project, region, sha, service_yaml, command=subprocess.run):
         return json.loads(call([kind, "describe", name, "--format=json"]).stdout)
 
     enabled, hosts = False, set()
+    stage = "describe-service"
     try:
         first_service = read_config(describe("services", "codeaudit"))
         hosts = first_service[1]
+        stage = "describe-web-job"
         first_job = read_config(describe("jobs", "codeaudit-web-worker"), job=True)
         image = f"{region}-docker.pkg.dev/{project}/codeaudit/web-worker:{sha}"
+        stage = "update-web-job-image"
         call(["jobs", "update", "codeaudit-web-worker", "--image", image])
+        stage = "recheck-service"
         latest_service = read_config(describe("services", "codeaudit"))
+        stage = "recheck-web-job"
         latest_job = read_config(describe("jobs", "codeaudit-web-worker"), job=True)
         hosts = latest_service[1]
         enabled, _ = approved(latest_service, latest_job)
@@ -85,8 +90,22 @@ def prepare(project, region, sha, service_yaml, command=subprocess.run):
         if first_service != latest_service or first_job != latest_job:
             enabled = False
         print("WebAudit job image updated; API intake " + ("preserved" if enabled else "disabled"))
-    except (subprocess.SubprocessError, OSError, ValueError, KeyError, TypeError, AttributeError):
-        print("::warning::WebAudit job/config could not be verified or updated; API intake disabled. Check scoped deployer permissions and job existence.")
+    except (subprocess.SubprocessError, OSError, ValueError, KeyError, TypeError, AttributeError) as exc:
+        # Classify stderr without emitting it, command arguments or resource config.
+        detail = str(getattr(exc, "stderr", "") or "").lower()
+        if isinstance(exc, subprocess.TimeoutExpired):
+            reason = "timeout"
+        elif "permission_denied" in detail or "permission denied" in detail or "does not have permission" in detail or "iam.serviceaccounts.actas" in detail:
+            reason = "permission-denied"
+        elif "not_found" in detail or "not found" in detail or "does not exist" in detail:
+            reason = "resource-not-found"
+        elif isinstance(exc, subprocess.CalledProcessError):
+            reason = "gcloud-command-failed"
+        elif isinstance(exc, (ValueError, KeyError, TypeError, AttributeError)):
+            reason = "invalid-resource-config"
+        else:
+            reason = "local-command-error"
+        print(f"::warning::WebAudit API intake disabled; stage={stage}; reason={reason}. Check scoped deployer permissions and job existence.")
     path = Path(service_yaml)
     path.write_text(render_settings(path.read_text(encoding="utf-8"), enabled, hosts), encoding="utf-8")
 
