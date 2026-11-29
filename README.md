@@ -73,6 +73,12 @@ AUDIT HISTORYではCODE AUDITのJSON、WEB AUDITのJSON・JSON-LDを最大20件�
 
 データはDCAT、DCTERMS、Schema.org、PROV-O、RDFS、OWLと独自語彙を使用。CWE/D3FENDへの関係は独自の参考付けであり、公式の直接対応や防御効果の保証ではありません。公開データと監査DBは分離しています。任意SPARQLや外部RDFの自動取得は未実装です。詳細は[公開LOD仕様](docs/public-lod.md)。
 
+### 公開脆弱性連携教材（第2データセット）
+
+[教材](https://codeaudit-331230486346.asia-northeast1.run.app/lod/risk) · [探索](https://codeaudit-331230486346.asia-northeast1.run.app/lod/risk/explore) · [JSON-LD](https://codeaudit-331230486346.asia-northeast1.run.app/lod/risk/v1/dataset.jsonld) · [Turtle](https://codeaudit-331230486346.asia-northeast1.run.app/lod/risk/v1/dataset.ttl)
+
+既存のヘッダー教材と別に、架空のjQuery参照例とCVE-2020-11022の公開情報を結び付ける教材を追加。12の教材RDFリソース・9の外部参照先。OSVの対象範囲、NIST/OSVのCVSS、2026-11-26のFIRST EPSS、NVD経由のKEV掲載情報、D3FENDの独自提案を出典付きで区別。現時点のリスク評価ではありません。既存のv1 URIとデータは維持します。
+
 ## 利用制限と保存
 
 以下はリポジトリで定義されている既定値・配備設定です。実稼働時の設定は管理者と画面表示で確認してください。

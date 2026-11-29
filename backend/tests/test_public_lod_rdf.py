@@ -2,11 +2,11 @@ import pytest
 
 rdflib = pytest.importorskip("rdflib")
 from rdflib.compare import isomorphic
-from app.public_lod import BASE, DOC, VOCAB, jsonld, turtle
+from app.public_lod import BASE, DOC, RISK_DOC, VOCAB, jsonld, turtle
 
 
 def test_public_rdf_equivalence():
-    for document in (DOC,VOCAB):
+    for document in (DOC,RISK_DOC,VOCAB):
         a=rdflib.Graph().parse(data=jsonld(document),format="json-ld")
         b=rdflib.Graph().parse(data=turtle(document),format="turtle")
         assert len(a)>0 and isomorphic(a,b)

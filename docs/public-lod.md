@@ -31,3 +31,20 @@ DCAT、DCTERMS、Schema.org、PROV-O、RDFS、OWLを使用する。公式CWE URI
 `/lod/explore` は公開教材だけを対象とする検索・探索画面。42の公開RDFリソースと、記録された外部参照先7件（CWE 6・D3FEND 1）を表示する。日本語・識別子によるキーワード検索（複数語AND）、種別、期待判定、教材の絞り込み、要確認プリセット、個別URI、記録済みの出方向・入方向の参照をたどる機能を持つ。キーワードには隣接する関係と観測のルールに記録された参照先を含める。期待判定・教材フィルターは観測のみ対象。CWE/D3FENDは公式ページへの参照であり外部RDFの取り込み・推論ではない。外部リンクは利用者が選ぶ場合だけ開く。
 
 既存の固定JSON-LDからHTMLを生成し、検索はブラウザのメモリで実行する。入力をサーバーへ送らず、外部通信・永続保存・任意のSPARQL・実監査参照を行わない。GET/HEADの完全一致のみ公開し、CSPはこの画面限定の固定スクリプト・スタイルのハッシュを許可し、connect-srcはnone。既存データセット・URI・ライセンス・認証は変更しない。テストでノード数、判定数、参照リンク、CSPハッシュを検証。実ブラウザ操作と本番公開は要確認。
+
+## 公開脆弱性連携教材 v1.0（別データセット）
+
+既存のヘッダー教材42リソース・版固定URI・別名は変更せず、第2データセットを追加する。/lod/risk、/lod/risk/explore、/lod/risk/v1/dataset.jsonld、/lod/risk/v1/dataset.ttl、/id/dataset/risk-education-v1 と個別URI。12リソース・外部参照9件。語彙は既存定義を維持し1.1へ拡張。探索は固定グラフのみ、認証免除は完全一致GET/HEADのみ。
+
+架空のjQuery 3.4.1参照例と、当該アドバイザリの歴史的修正版3.5.0を比較する。実サイト・実ファイル・導入状況の観測ではない。公開情報の確認日2026-11-29。OSVのnpm対象範囲と別名、NISTのCVSS 3.1 6.1、OSV掲載CVSS 3.1 6.9、FIRST APIの2026-11-26付EPSS 0.992150000/パーセンタイル0.999640000を出典付きで記録する。KEVはNVD検索欄に掲載情報なしという記録であり、CISAへの直接確認や最新状態の保証ではない。D3-SUとの関係は独自提案。評価値は十進文字列と単位を明示し、静的教材として保持。将来の更新は新規版URIで行う。外部情報の全文は転載せず、独自教材のCC BY 4.0と第三者情報の利用条件を区別する。
+
+出典：
+- https://osv.dev/vulnerability/GHSA-gxr4-xjj5-5px2
+- https://github.com/advisories/GHSA-gxr4-xjj5-5px2
+- https://nvd.nist.gov/vuln/detail/CVE-2020-11022
+- https://api.first.org/data/v1/epss?cve=CVE-2020-11022 （データ日付2026-11-26、FIRST EPSS SIG / Empirical Security）
+- https://nvd.nist.gov/vuln/search?cpeFilterMode=cpe&cpeName=cpe%3A2.3%3Aa%3Ajquery%3Ajquery%3A3.4.1%3A%2A%3A%2A%3A%2A%3A%2A%3A%2A%3A%2A&resultType=records （CISA KEV Info欄）
+- https://www.cisa.gov/known-exploited-vulnerabilities-catalog
+- https://d3fend.mitre.org/technique/d3f:SoftwareUpdate/
+
+値は固定スナップショットであり、実APIによる定期取得・監査・外部RDF推論はしない。一般公開に先立ち運営者が第三者データの条件と帰属表示を確認する。公開データの構造、参照、認証境界、RDF同値性をCIで確認する。
