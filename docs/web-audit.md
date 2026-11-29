@@ -68,3 +68,7 @@ OSV応答のCVE別名を重複排除し、識別子順で最大10件をNVD CVE A
 ## LOD関係グラフ
 
 監査レポートに記録された関係をブラウザ内で可視化する。CWEは参考分類、OSV/CVEは未検証の候補、D3FENDはCodeAudit独自の提案、CVSS/EPSS/KEVは公開データ観測として区別する。ノード選択で関連する関係を表示する。上限160ノード・300関係。追加のネットワーク通信・AI呼び出し・設定変更なし。詳しくは[監査履歴とLOD](audit-history-lod.md)。
+
+## Turtle保存
+
+従来の認証付きJSON-LDダウンロード結果をブラウザ内でTurtleへ変換し、codeaudit-web.ttlとして保存する。追加の対象サイト接続や外部APIは不要。既存のJSON-LDと同一のRDFデータであり非公開。Turtleを直接読み込む機能は未実装。

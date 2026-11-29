@@ -29,5 +29,10 @@ jobs:
         working-directory: backend
       - run: python -m pytest -q
         working-directory: backend
+      - name: Verify Turtle and JSON-LD RDF equivalence (test-only)
+        run: |
+          python -m pip install rdflib==7.1.4
+          node frontend/scripts/turtle-fixtures.ts "$RUNNER_TEMP/codeaudit-rdf"
+          python frontend/scripts/check_turtle.py "$RUNNER_TEMP/codeaudit-rdf"
       - run: docker build --target local -t codeaudit-ci .
       - run: docker run --rm --entrypoint semgrep codeaudit-ci scan --validate --config /app/backend/app/rules/security.yml --metrics off --disable-version-check
