@@ -52,3 +52,11 @@ HTML内の対応CDN・明示的な固定バージョン・既知のファイル�
 ## 公開CVEリスク情報（https-root-1.4）
 
 OSV応答のCVE別名を重複排除し、識別子順で最大10件をNVD CVE API 2.0のcveIdsとFIRST EPSSのcveパラメータへ各1回一括照会する。CVE番号以外の対象情報は送信しない。各APIのソケットタイムアウト4秒、応答上限2MiB、再試行・リダイレクトなし。NVDは最新対応CVSS版（4.0→3.1→3.0→2.0）、同版ではNVD primary→他primary→その他を選ぶ。評価元・版・深刻度を保存。CWEはNVDの関連分類のみ。KEVはNVDのcisaExploitAddを利用する間接参照であり、CISAへの直接照会ではない。掲載情報なし・不明・掲載ありを区別する。EPSSは確率・パーセンタイル・データ日付を保存。欠落、通信失敗、却下CVE、上限超過は部分検査とし、0や低リスクに置換しない。CVSS・EPSS・KEVは対象サイト固有の危険性を確定しない。JSON-LDはCVE URIに接続する出典別観測と照会時刻を追加し、監査結果は非公開のまま。NVD API利用の非推奨・非認証表示を画面に記載。公式仕様: https://nvd.nist.gov/developers/vulnerabilities 、https://api.first.org/epss/ 。対象サイトへのGETは最大2回、OSVは最大3回のまま。NVD・FIRSTへの追加通信は最大2回。新しい検査範囲への同意・確認コード再発行が必要。実API・クラウド動作はCIモックとは別に要検証。
+
+## Geminiによる改善候補の優先順位提案（https-root-1.5）
+
+専用WebAudit Jobの CODEAUDIT_WEB_AUDIT_AI_ENABLED（既定false）を設定した場合にのみ実行。既存のコード監査のAI設定と独立し、APIサービスにGeminiキーを配置しない。モデルは既存コード監査と同じgemini-3.5-flash-liteに固定。対象URL・HTML・ヘッダー・Cookie・認証情報・外部APIの自由記述をプロンプトに含めず、固定の検査ID、状態、CVE/GHSA識別子、CVSS・EPSS・KEV等の型付き情報だけを渡す。出力は既存候補の順序付きID最大5件のみを厳密検証し、改善方法は固定の日本語文を表示する。AIは追加の脆弱性を検出せず、未選択候補が安全とも判定しない。候補なしはAI呼び出しなし。入力8KiB、countTokensで3000以下、生成出力上限512、生成1回、再試行なし、応答64KiB、残り時間18秒未満は未実施、既存Job期限を尊重する。入力トークン数の事前計測は課金額の保証ではない。1日最大10監査の既存上限を維持。AI失敗は部分検査とし、元の観測結果を保持。AI提案と出典の参照を非公開JSON/JSON-LDへ記録。確認コードは新スコープで再発行が必要。
+
+### 管理者による任意有効化
+
+既存の codeaudit-gemini-key を共用する場合、利用条件・費用を確認し、専用サービスアカウント codeaudit-web-worker にこのSecretのみの読み取り権限を付け、専用Jobへ GEMINI_API_KEY のSecret参照を設定する。CODEAUDIT_WEB_AUDIT_AI_ENABLED=true を専用Jobに設定。APIサービスや既存codeaudit-workerの設定は変更不要。再デプロイは専用Jobのイメージのみ更新するため既存環境変数を維持する構成。停止時は専用Jobの同フラグをfalseに戻し、必要に応じSecret参照・付与権限を外す。実API接続と権限設定は未検証。ZAP自動実行、D3FEND、履歴・公開LODは未実装。
