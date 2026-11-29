@@ -60,3 +60,7 @@ OSV応答のCVE別名を重複排除し、識別子順で最大10件をNVD CVE A
 ### 管理者による任意有効化
 
 既存の codeaudit-gemini-key を共用する場合、利用条件・費用を確認し、専用サービスアカウント codeaudit-web-worker にこのSecretのみの読み取り権限を付け、専用Jobへ GEMINI_API_KEY のSecret参照を設定する。CODEAUDIT_WEB_AUDIT_AI_ENABLED=true を専用Jobに設定。APIサービスや既存codeaudit-workerの設定は変更不要。再デプロイは専用Jobのイメージのみ更新するため既存環境変数を維持する構成。停止時は専用Jobの同フラグをfalseに戻し、必要に応じSecret参照・付与権限を外す。実API接続と権限設定は未検証。ZAP自動実行、D3FEND、履歴・公開LODは未実装。
+
+## D3FENDへの参考関連付け（https-root-1.6）
+
+[CodeAudit独自対応表](d3fend-crosswalk.md) を参照。D3FEND 1.6.0の公式技術URI4種類に、既存の検査・公開アドバイザリ候補を接続する。追加通信・追加検査・AI呼び出し・設定変更はなし。現在の許可範囲を変えないため確認コードのスコープ版も維持する。結果は非公開。公式の直接CVE/CWE対応や実装済み対策とは区別する。
