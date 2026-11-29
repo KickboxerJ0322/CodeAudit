@@ -1,0 +1,78 @@
+name: ZAP Offline Lab
+on:
+  pull_request:
+    paths:
+      - '.github/workflows/zap-offline.yml'
+      - 'tests/zap-offline/**'
+      - 'backend/scripts/zap_offline_fixture.py'
+      - 'frontend/scripts/zap-offline-check.ts'
+      - 'frontend/src/zapImport.ts'
+      - 'frontend/src/rdfTurtle.ts'
+  push:
+    branches: [main]
+    paths:
+      - '.github/workflows/zap-offline.yml'
+      - 'tests/zap-offline/**'
+      - 'backend/scripts/zap_offline_fixture.py'
+      - 'frontend/scripts/zap-offline-check.ts'
+      - 'frontend/src/zapImport.ts'
+      - 'frontend/src/rdfTurtle.ts'
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  synthetic-passive:
+    runs-on: ubuntu-latest
+    timeout-minutes: 12
+    steps:
+      - uses: actions/checkout@v5
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@v5
+        with:
+          node-version: '24'
+      - uses: actions/setup-python@v6
+        with:
+          python-version: '3.12'
+      - name: Generate fixed synthetic HAR
+        run: |
+          mkdir -p "$RUNNER_TEMP/zap-input" "$RUNNER_TEMP/zap-output" "$RUNNER_TEMP/zap-verified"
+          cp tests/zap-offline/plan.yaml "$RUNNER_TEMP/zap-input/plan.yaml"
+          python backend/scripts/zap_offline_fixture.py "$RUNNER_TEMP/zap-input/fixture.har"
+          chmod 0755 "$RUNNER_TEMP/zap-input"
+          chmod 0644 "$RUNNER_TEMP/zap-input/"*
+          chmod 0777 "$RUNNER_TEMP/zap-output"
+      - name: Run ZAP with no network access
+        shell: bash
+        run: |
+          set -euo pipefail
+          docker pull ghcr.io/zaproxy/zaproxy:stable
+          image="$(docker image inspect ghcr.io/zaproxy/zaproxy:stable --format '{{index .RepoDigests 0}}')"
+          [[ "$image" =~ ^ghcr\.io/zaproxy/zaproxy@sha256:[a-f0-9]{64}$ ]]
+          printf '%s\n' "$image" > "$RUNNER_TEMP/zap-image.txt"
+          container="$(docker create --network none --cap-drop ALL \
+            --security-opt no-new-privileges --memory 2g --cpus 2 --pids-limit 512 \
+            --no-healthcheck --user zap \
+            --mount "type=bind,source=$RUNNER_TEMP/zap-input,target=/zap/wrk/input,readonly" \
+            --mount "type=bind,source=$RUNNER_TEMP/zap-output,target=/zap/wrk/output" \
+            "$image" zap.sh -cmd -autorun /zap/wrk/input/plan.yaml)"
+          trap 'docker rm -f "$container" >/dev/null 2>&1 || true' EXIT
+          test "$(docker inspect --format '{{.HostConfig.NetworkMode}}' "$container")" = none
+          timeout --kill-after=10s 240s docker start -a "$container"
+          test "$(docker inspect --format '{{.State.ExitCode}}' "$container")" = 0
+          test -f "$RUNNER_TEMP/zap-output/offline-zap.json"
+      - name: Validate report, import, and LOD export
+        run: |
+          node frontend/scripts/zap-offline-check.ts \
+            "$RUNNER_TEMP/zap-output/offline-zap.json" \
+            "$RUNNER_TEMP/zap-verified" "$(cat "$RUNNER_TEMP/zap-image.txt")"
+      - uses: actions/upload-artifact@v4
+        with:
+          name: codeaudit-zap-offline-lab
+          path: |
+            ${{ runner.temp }}/zap-verified/codeaudit-zap-lab.json
+            ${{ runner.temp }}/zap-verified/codeaudit-zap-lab.jsonld
+            ${{ runner.temp }}/zap-verified/codeaudit-zap-lab.ttl
+            ${{ runner.temp }}/zap-verified/provenance.json
+          if-no-files-found: error
+          retention-days: 7

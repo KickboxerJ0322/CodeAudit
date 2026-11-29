@@ -1,0 +1,29 @@
+# Fixed offline synthetic fixture. No requestor, spider or activeScan jobs.
+env:
+  contexts:
+    - name: synthetic-fixture
+      urls:
+        - https://codeaudit-fixture.invalid
+  parameters:
+    failOnError: true
+    failOnWarning: true
+    continueOnFailure: false
+    progressToStdout: true
+    maxDuration: 180
+jobs:
+  - type: import
+    parameters:
+      type: har
+      fileName: /zap/wrk/input/fixture.har
+      sendRequests: false
+      maxMessages: 2
+  - type: passiveScan-wait
+    parameters:
+      maxDuration: 2
+  - type: report
+    parameters:
+      template: traditional-json
+      reportDir: /zap/wrk/output
+      reportFile: offline-zap
+      reportTitle: CodeAudit synthetic offline passive lab
+      displayReport: false
