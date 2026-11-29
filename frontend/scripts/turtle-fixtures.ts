@@ -1,5 +1,7 @@
 // CI only: generate paired documents for an independent RDF parser check.
-import {mkdirSync,writeFileSync} from 'node:fs';
+import {mkdirSync,writeFileSync,readFileSync} from 'node:fs';
+import {deepStrictEqual,ok} from 'node:assert';
+import {webGraph} from '../src/lodGraph.ts';
 import {join} from 'node:path';
 import {toTurtle} from '../src/rdfTurtle.ts';
 import {historyJsonLd,parseHistory} from '../src/auditHistory.ts';

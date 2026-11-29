@@ -32,6 +32,8 @@ function save(blob: Blob, name: string) {
 }
 export default function WebAudit() {
   const [enabled, setEnabled] = useState<boolean>();
+  const [pollRetry, setPollRetry] = useState(0);
+  const [pollFailed, setPollFailed] = useState(false);
   const [url, setUrl] = useState('');
   const [challenge, setChallenge] = useState<Challenge>();
   const [consent, setConsent] = useState(false);
@@ -41,7 +43,7 @@ export default function WebAudit() {
   const [error, setError] = useState('');
   useEffect(() => {
     const controller = new AbortController();
-    api<{ enabled: boolean }>('/api/web/config', { signal: controller.signal })
+    api<{ enabled: boolean }>('/api/web/config', { signal: AbortSignal.any([controller.signal, AbortSignal.timeout(15000)]) })
       .then(v => setEnabled(v.enabled)).catch(() => { if (!controller.signal.aborted) setEnabled(false); });
     return () => controller.abort();
   }, []);
@@ -54,18 +56,18 @@ export default function WebAudit() {
       if (!ticket) return;
       try {
         const value = await api<Audit>('/api/web/audits/' + ticket.id, {
-          headers: { 'X-CodeAudit-View-Token': ticket.view_token }, signal: controller.signal,
+          headers: { 'X-CodeAudit-View-Token': ticket.view_token }, signal: AbortSignal.any([controller.signal, AbortSignal.timeout(15000)]),
         });
         if (stopped) return;
-        setAudit(value);
+        setAudit(value); setPollFailed(false);
         if (!terminal.includes(value.status)) timer = setTimeout(poll, 3000);
       } catch {
-        if (!stopped) setError('状態を取得できません。再読み込みすると閲覧権限を失います。');
+        if (!stopped) { setPollFailed(true); setError('状態を取得できません。画面を再読み込みせず、再取得してください。'); }
       }
     }
     void poll();
     return () => { stopped = true; clearTimeout(timer); controller.abort(); };
-  }, [ticket]);
+  }, [ticket, pollRetry]);
   async function issue(e: React.FormEvent) {
     e.preventDefault(); setBusy(true); setError(''); setChallenge(undefined); setConsent(false);
     try {
@@ -79,7 +81,7 @@ export default function WebAudit() {
     setBusy(true); setError('');
     try {
       const value = await api<Ticket>('/api/web/audits', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ url: challenge.origin, ticket: challenge.ticket, authorized: consent, scope_version: "https-root-ai-1" }) });
-      setTicket(value); setAudit(undefined);
+      setTicket(value); setAudit(undefined); setPollFailed(false);
     } catch (e) { setError(e instanceof Error ? e.message : '検査を開始できません。'); }
     finally { setBusy(false); }
   }
@@ -110,8 +112,9 @@ export default function WebAudit() {
         <label><input type="checkbox" checked={consent} onChange={e => setConsent(e.target.checked)}/> 管理者から応答ヘッダー・限定HTML静的解析・OSVへのライブラリ名・バージョン、NVD・FIRSTへのCVE番号の照会、および管理者が有効化した場合のGeminiへの限定観測データ送信について明示的な許可を得ています。</label>
         <div className="actions"><button className="primary" disabled={!consent || busy || enabled !== true} onClick={() => void start()}>確認・限定検査開始 →</button></div>
       </div>}
-      {ticket && <div role="status"><h3>{audit?.message ?? '検査を受け付けました'}</h3><p className="muted">結果は最大24時間・非公開です。再読み込みすると閲覧権限を失います。</p></div>}
-      {ticket && audit && terminal.includes(audit.status) && <button className="secondary" onClick={() => { setTicket(undefined); setAudit(undefined); setChallenge(undefined); setConsent(false); setError(''); }}>新しい検査</button>}
+      {ticket && <div role="status"><h3>{audit?.message ?? '検査を受け付けました'}</h3><p className="muted">結果は最大24時間・非公開です。閲覧期限：{new Date(ticket.expires_at * 1000).toLocaleString('ja-JP', {timeZone:'Asia/Tokyo'})} JST。アプリ内の画面移動では保持しますが、ページ再読み込み・終了では閲覧権限を失います。</p></div>}
+      {ticket && pollFailed && <button type="button" className="secondary" onClick={() => { setPollFailed(false); setError(''); setPollRetry(v => v+1); }}>状態を再取得</button>}
+      {ticket && audit && terminal.includes(audit.status) && <button className="secondary" onClick={() => { setTicket(undefined); setAudit(undefined); setChallenge(undefined); setConsent(false); setPollFailed(false); setError(''); }}>新しい検査</button>}
       {error && <p role="alert" className="error">{error}</p>}
     </section>
     {report && <>
