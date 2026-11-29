@@ -22,7 +22,7 @@ test('recorded edges and explicit suggestion semantics',()=>{
 });
 test('history only records summary-level relations and recorded check references',()=>{
   const r=parseHistory(JSON.stringify({audit_id:'a'.repeat(32),origin:'https://example.com',audited_at:base.audited_at,http_status:200,scope:'scope',findings:[],checks:[{rule_id:'csp',state:'review',cwe_url:'https://cwe.mitre.org/data/definitions/693.html'}],
-    library_lookup:{packages:[{advisories:[{cves:[cve]}]}]}}}));
+    library_lookup:{packages:[{advisories:[{cves:[cve]}]}]}}));
   const g=historyGraph([r]);
   expect(g.edges.some(e=>e.relation==='summary_reference'&&e.to.includes(cve))).toBe(true);
   expect(g.edges.some(e=>e.relation==='check_reference')).toBe(true);
