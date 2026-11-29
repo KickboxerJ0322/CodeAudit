@@ -13,11 +13,12 @@ import time
 from urllib.parse import urlsplit
 from app.web_html import read_html, checks as html_checks
 from app.web_libraries import enrich, query_osv, lod_parts
+from app.web_risk import enrich_risk, query_public, risk_lod_parts
 
 VERIFY_PATH = "/.well-known/codeaudit-verification.txt"
 HOST_PATTERN = re.compile(r"(?=.{1,253}$)(?:[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?\.)+[a-z](?:[a-z0-9-]{0,61}[a-z0-9])?")
 MAX_CHALLENGE_AGE = 86400
-SCOPE_VERSION = "https-root-osv-1"
+SCOPE_VERSION = "https-root-risk-1"
 
 
 class WebAuditError(Exception):
@@ -158,7 +159,7 @@ RULES = {
 }
 
 
-RULESET_VERSION = "https-root-1.3"
+RULESET_VERSION = "https-root-1.4"
 CHECK_NAMES = {
     "verification": "管理権限の確認", "https": "HTTPS・証明書検証", "tls": "TLS接続",
     "certificate": "証明書有効残日数", "http": "HTTP応答",
@@ -258,14 +259,15 @@ def evaluate(status, headers, tls, not_after, html=None):
     return result
 
 
-def inspect(origin, expected, fetcher=fetch_https, pause=time.sleep, query=query_osv):
+def inspect(origin, expected, fetcher=fetch_https, pause=time.sleep, query=query_osv, risk_query=query_public):
     body = fetcher(origin, VERIFY_PATH, verification=True)
     if not hmac.compare_digest(body.rstrip(b"\r\n"), expected.encode("ascii")):
         raise WebAuditError("確認ファイルの内容が一致しません")
     pause(1)
     result = evaluate(*fetcher(origin, "/"))
     result["checks"].insert(0, observation("verification", "pass", "指定確認ファイルの一致を確認"))
-    return enrich(result, query=query)
+    enrich(result, query=query)
+    return enrich_risk(result, query=risk_query)
 
 
 def as_jsonld(report):
@@ -291,4 +293,5 @@ def as_jsonld(report):
              **({"dct:references": {"@id": c.get("cwe_url") or c["reference_url"]}} if "cwe_url" in c or "reference_url" in c else {})}
             for c in report["checks"])
     document["schema:hasPart"].extend(lod_parts(report, audit_id))
+    document["schema:hasPart"].extend(risk_lod_parts(report, audit_id))
     return document

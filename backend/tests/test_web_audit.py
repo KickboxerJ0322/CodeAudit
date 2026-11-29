@@ -111,7 +111,7 @@ def test_detail_status_and_jsonld_zero_findings():
     assert checks["certificate"] == checks["zap"] == "not_tested"
     result.update(audit_id="test", origin=ORIGIN, audited_at="2026-11-29T00:00:00Z")
     doc = as_jsonld(result)
-    assert doc["schema:version"] == "https-root-1.3"
+    assert doc["schema:version"] == "https-root-1.4"
     assert any(c.get("schema:value") == "not_applicable" for c in doc["schema:hasPart"])
     assert any(c.get("schema:value") == "pass" for c in doc["schema:hasPart"])
 

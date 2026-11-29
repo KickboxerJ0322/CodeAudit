@@ -20,10 +20,10 @@ def run(audit_id, db, settings, inspector=inspect):
         db.update(audit_id, message="確認ファイルを照合し、許可範囲のみ検査しています")
         report = inspector(origin, expected)
         report.update(audit_id=audit_id, origin=origin, audited_at=datetime.now(timezone.utc).isoformat())
-        status = "completed" if 200 <= report["http_status"] < 300 and report.get("html_state") in {"pass", "not_applicable"} and not report.get("library_lookup", {}).get("incomplete") else "partial"
+        status = "completed" if 200 <= report["http_status"] < 300 and report.get("html_state") in {"pass", "not_applicable"} and not report.get("library_lookup", {}).get("incomplete") and not report.get("risk_lookup", {}).get("incomplete") else "partial"
         db.update(audit_id, status=status, report=report,
                   steps={"verification": "completed", "http": status, "report": "completed"},
-                  message="限定検査完了" if status == "completed" else "部分検査：正常応答・限定HTML解析・OSV照合の一部が未完了です")
+                  message="限定検査完了" if status == "completed" else "部分検査：正常応答・限定HTML解析・公開脆弱性データ照合の一部が未完了です")
     except Exception:
         # Never store remote exception strings, untrusted body or headers.
         db.update(audit_id, status="failed", message="確認ファイル不一致、許可範囲外、通信またはTLSエラー。検査を停止しました")
