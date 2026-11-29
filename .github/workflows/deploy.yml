@@ -56,3 +56,10 @@ jobs:
         run: |
           gcloud run jobs replace artifacts/deploy/job.yaml --project "$PROJECT_ID" --region "$REGION"
           gcloud run services replace artifacts/deploy/service.yaml --project "$PROJECT_ID" --region "$REGION"
+  smoke:
+    needs: deploy
+    permissions:
+      contents: read
+    uses: ./.github/workflows/production-smoke.yml
+    with:
+      revision: ${{ github.event_name == 'workflow_run' && github.event.workflow_run.head_sha || github.sha }}
