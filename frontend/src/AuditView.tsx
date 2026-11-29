@@ -19,6 +19,7 @@ export default function AuditView({ ticket }: { ticket: Ticket }) {
   const [status, setStatus] = useState<Status>();
   const [report, setReport] = useState<Report>();
   const [error, setError] = useState('');
+  const [lastUpdated, setLastUpdated] = useState<number>();
   const [retry, setRetry] = useState(0);
   const [downloading, setDownloading] = useState(false);
   useEffect(() => {
@@ -31,7 +32,7 @@ export default function AuditView({ ticket }: { ticket: Ticket }) {
         if (!r.ok) throw Error(r.status === 404 ? '閲覧期限切れ、または閲覧トークンが無効です。' : '進捗を取得できません。');
         const body: Status = await r.json();
         if (stopped) return;
-        setStatus(body); setError('');
+        setStatus(body); setLastUpdated(Date.now()); setError('');
         if (['completed', 'partial', 'failed'].includes(body.status)) {
           const result = await fetch(`/api/audits/${ticket.id}/report`, { headers: { "X-CodeAudit-View-Token": ticket.view_token }, signal: AbortSignal.any([controller.signal, AbortSignal.timeout(15000)]) });
           if (result.ok) { const data: Report = await result.json(); if (!stopped) setReport(data); }
@@ -39,7 +40,7 @@ export default function AuditView({ ticket }: { ticket: Ticket }) {
         } else timer = setTimeout(poll, 2000);
       } catch (e) { if (!stopped) setError(e instanceof Error ? e.message : '接続に失敗しました。'); }
     }
-    setReport(undefined); setStatus(undefined); poll();
+    setReport(undefined); setStatus(undefined); setLastUpdated(undefined); poll();
     return () => { stopped = true; controller.abort(); clearTimeout(timer); };
   }, [ticket.id, ticket.view_token, retry]);
   async function download(format: 'json' | 'markdown') {
@@ -55,7 +56,7 @@ export default function AuditView({ ticket }: { ticket: Ticket }) {
   }
   return <>
     <div className="eyebrow">REPOSITORY SECURITY AUDIT</div><h1 className="page-title">{report ? '監査レポート' : '監査の進捗'}</h1>
-    <section className="panel"><p className="repository-name">{status?.repository_url ?? '監査情報を取得中…'}</p><p role="status">{status?.message}</p><ol className="steps">{[['github', 'GitHub取得'], ['static', '静的解析'], ['gemini', 'Gemini全体分析'], ['report', 'レポート生成']].map(([key, label], i) => <li key={key}><span className="step-num">{i + 1}</span><strong>{label}</strong><span className={`badge state-${status?.steps[key]}`}>{states[status?.steps[key] ?? 'pending'] ?? status?.steps[key]}</span></li>)}</ol><p className="muted">閲覧期限：{new Date(ticket.expires_at * 1000).toLocaleString('ja-JP')}。閲覧トークンは画面のメモリ内に保持します。再読み込みすると結果に戻れないため、レポートをダウンロードしてください。</p></section>
+    <section className="panel"><p className="repository-name">{status?.repository_url ?? '監査情報を取得中…'}</p><p role="status">{status?.message}</p>{lastUpdated !== undefined && <p className="muted">進捗の最終取得：{new Date(lastUpdated).toLocaleTimeString('ja-JP')}{error ? '（取得停止中・再取得できます）' : ''}。</p>}{status?.steps.static === 'running' && <p className="muted">Gitleaks、Semgrep、Trivyを順番に実行します。DB取得やツールの時間制限により時間がかかる場合があります。画面を再読み込みせず、進捗の最終取得時刻を確認してください。</p>}<ol className="steps">{[['github', 'GitHub取得'], ['static', '静的解析'], ['gemini', 'Gemini全体分析'], ['report', 'レポート生成']].map(([key, label], i) => <li key={key}><span className="step-num">{i + 1}</span><strong>{label}</strong><span className={`badge state-${status?.steps[key]}`}>{states[status?.steps[key] ?? 'pending'] ?? status?.steps[key]}</span></li>)}</ol><p className="muted">閲覧期限：{new Date(ticket.expires_at * 1000).toLocaleString('ja-JP')}。閲覧トークンは画面のメモリ内に保持します。再読み込みすると結果に戻れないため、レポートをダウンロードしてください。</p></section>
     {error && <div className="panel"><p className="error" role="alert">{error}</p><button className="secondary" onClick={() => setRetry(v => v + 1)}>再取得</button></div>}
     {report && <>
       <section className="panel report-meta"><div><h2>{states[report.status] ?? report.status}</h2><p className="muted">コミットSHA：<code>{report.commit_sha ?? '未取得'}</code><br/>監査日時：{new Date(report.audited_at).toLocaleString('ja-JP')}</p></div><div className="actions"><button className="secondary" disabled={downloading} onClick={() => download('markdown')}>Markdown ↓</button><button className="secondary" disabled={downloading} onClick={() => download('json')}>JSON ↓</button></div></section>

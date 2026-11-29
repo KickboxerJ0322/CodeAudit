@@ -31,7 +31,7 @@ export default function App() {
     finally { setBusy(false); fetch('/api/usage').then(r => r.ok ? r.json() : null).then(v => { if (v) setUsage(v); }).catch(() => {}); }
   }
   return <div className="shell">
-    <header><button className="brand" onClick={() => setView('home')} aria-label="CodeAudit ホーム"><span className="brand-icon">&lt;/&gt;</span>Code<span>Audit</span></button><div className="header-actions"><span className="header-note"><span className="dot"/> SECURITY AUDIT · v1.0</span><button className="secondary" onClick={() => setView("info")}>INFO</button></div></header>
+    <header><button className="brand" onClick={() => setView('home')} aria-label="CodeAudit2 ホーム"><span className="brand-icon">&lt;/&gt;</span>Code<span>Audit2</span></button><div className="header-actions"><span className="header-note"><span className="dot"/> SECURITY AUDIT · v1.0</span><button className="secondary" onClick={() => setView("info")}>INFO</button></div></header>
     <main>
       {(view === 'home' || view === 'web' || view === 'history') && <nav aria-label="監査モード" className="actions audit-modes"><button type="button" className="audit-mode" aria-pressed={view === 'home'} onClick={() => setView('home')}>CODE AUDIT</button><button type="button" className="audit-mode" aria-pressed={view === 'web'} onClick={() => setView('web')}>WEB AUDIT</button><button type="button" className="audit-mode" aria-pressed={view === 'history'} onClick={() => setView('history')}>AUDIT HISTORY</button></nav>}
       {(webVisited || view === 'web') && <div className="retained-view" hidden={view !== 'web'}><WebAudit /></div>}
@@ -50,7 +50,7 @@ export default function App() {
         <button className="back" onClick={() => setView('home')}>← ホームに戻る</button><div className="eyebrow">DESIGN SAMPLE · 実際の監査結果ではありません</div><h1 className="page-title">{view === 'progress' ? '監査の進捗' : '監査レポート'}</h1>
         {view === 'progress' ? <section className="panel"><p>サンプル表示です。ジョブは実行していません。</p><ol className="steps">{steps.map((s, i) => <li key={s}><span className="step-num">{i + 1}</span><strong>{s}</strong><span className="muted">未実行</span></li>)}</ol><button className="secondary" onClick={() => setView('report')}>結果の表示サンプルを見る →</button></section> : <ReportSample />}
       </>}
-    </main><footer><span>CodeAudit <span className="muted">/ コード・Webの限定監査とLinked Open Data</span></span><span>検出がなくても、安全性を完全には保証しません。</span></footer>
+    </main><footer><span>CodeAudit2 <span className="muted">/ コード・Webの限定監査とLinked Open Data</span></span><span>検出がなくても、安全性を完全には保証しません。</span></footer>
   </div>;
 }
 function ReportSample() {

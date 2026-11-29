@@ -54,3 +54,17 @@ def test_prepare(tmp_path, failure):
     text = path.read_text()
     assert ('value: "false"' if failure else 'value: "true"') in text
     assert any("update" in c and "--image" in c and "--update-env-vars" not in c for c in commands)
+
+
+def test_permission_diagnostic_is_stage_specific_and_does_not_echo_stderr(tmp_path, capsys):
+    path = tmp_path / "service.yaml"
+    path.write_text("          env:\n", encoding="utf-8")
+    def fake(args, **kwargs):
+        if "update" in args:
+            raise subprocess.CalledProcessError(1,args,stderr="PERMISSION_DENIED PRIVATE_SENTINEL")
+        return SimpleNamespace(stdout=json.dumps(resource(job="jobs" in args)))
+    m.prepare("example-project", "asia-northeast1", "a"*40, path, command=fake)
+    log = capsys.readouterr().out
+    assert "stage=update-web-job-image; reason=permission-denied" in log
+    assert "PRIVATE_SENTINEL" not in log
+    assert 'value: "false"' in path.read_text()
