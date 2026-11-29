@@ -48,3 +48,7 @@ WEB AUDITを選び、管理者登録済みのHTTPSルートURLを入力。「確
 ## JavaScriptライブラリの公開アドバイザリ照合（https-root-1.3）
 
 HTML内の対応CDN・明示的な固定バージョン・既知のファイル名が一致した参照だけから、jQuery、Bootstrap、Lodash、Moment、Axiosの候補を抽出する。参照先の実際のバイトや実行状況は確認しない。ローカルファイル・バンドル・バージョン省略・未対応CDNは対象外。最大3組のnpm名・バージョンのみを固定のOSV API（https://api.osv.dev/v1/query）に照会する。対象サイトのURL・HTML・Cookie等は送信しない。照会先のリダイレクトは追跡せず、1件4秒のソケットタイムアウト、512KiB応答上限、再試行・ページ追加取得なし。GHSA/CVE識別子とCVE別名だけを抽出し、撤回済みを除外。未対応識別子や上限・通信エラーは部分検査とする。CVEを推測せず、一致なしは安全性の保証ではない。PURL・OSV URI・CVE URI・照会時刻・候補の未検証状態を非公開JSON/JSON-LDに記録。NVDは詳細ページへの参照のみで、CVSS・EPSS・KEV等の直接取得は未実装。公式仕様: https://google.github.io/osv.dev/post-v1-query/ 。新範囲への同意と確認コード再発行を要求する。既存の対象サイトへの最大2 GET、許可ホスト、Basic認証、保存制限は変更しない。OSV公開APIへの別通信は最大3回。ZAP自動実行・Gemini・履歴・公開LODは未実装。
+
+## 公開CVEリスク情報（https-root-1.4）
+
+OSV応答のCVE別名を重複排除し、識別子順で最大10件をNVD CVE API 2.0のcveIdsとFIRST EPSSのcveパラメータへ各1回一括照会する。CVE番号以外の対象情報は送信しない。各APIのソケットタイムアウト4秒、応答上限2MiB、再試行・リダイレクトなし。NVDは最新対応CVSS版（4.0→3.1→3.0→2.0）、同版ではNVD primary→他primary→その他を選ぶ。評価元・版・深刻度を保存。CWEはNVDの関連分類のみ。KEVはNVDのcisaExploitAddを利用する間接参照であり、CISAへの直接照会ではない。掲載情報なし・不明・掲載ありを区別する。EPSSは確率・パーセンタイル・データ日付を保存。欠落、通信失敗、却下CVE、上限超過は部分検査とし、0や低リスクに置換しない。CVSS・EPSS・KEVは対象サイト固有の危険性を確定しない。JSON-LDはCVE URIに接続する出典別観測と照会時刻を追加し、監査結果は非公開のまま。NVD API利用の非推奨・非認証表示を画面に記載。公式仕様: https://nvd.nist.gov/developers/vulnerabilities 、https://api.first.org/epss/ 。対象サイトへのGETは最大2回、OSVは最大3回のまま。NVD・FIRSTへの追加通信は最大2回。新しい検査範囲への同意・確認コード再発行が必要。実API・クラウド動作はCIモックとは別に要検証。

@@ -48,7 +48,7 @@ def test_only_two_target_requests_then_package_query():
     def query(package, version):
         queries.append((package, version))
         return {"vulns": [{"id":"GHSA-2345-6789-cfgh", "aliases":["CVE-2020-11022"], "details":"SECRET"}]}
-    report = inspect("https://example.com", "proof", fetcher=fetcher, pause=lambda _:None, query=query)
+    report = inspect("https://example.com", "proof", fetcher=fetcher, pause=lambda _:None, query=query, risk_query=lambda source, ids: {"vulnerabilities": [], "totalResults": 0} if source == "nvd" else {"status":"OK", "data":[], "total":0})
     assert paths == [VERIFY_PATH, "/"]
     assert queries == [("jquery", "3.7.1")]
     assert report["library_lookup"]["packages"][0]["state"] == "match"

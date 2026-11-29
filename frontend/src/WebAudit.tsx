@@ -7,7 +7,9 @@ type Finding = { rule_id: string; title: string; evidence: string; remediation: 
 type Check = { rule_id: string; name: string; state: 'pass' | 'review' | 'not_applicable' | 'not_tested' | 'error'; evidence: string; cwe?: string; cwe_url?: string; reference_url?: string };
 type LibraryRow = { package: string; version: string; purl: string; state: string; queried_at: string; advisories: { id: string; cves: string[] }[] };
 type LibraryLookup = { packages: LibraryRow[]; incomplete: boolean; truncated: boolean };
-type Report = { library_lookup?: LibraryLookup; checks?: Check[]; ruleset_version?: string; origin: string; audited_at: string; http_status: number; tls_version: string | null; certificate_days_remaining: number | null; scope: string; limitations: string[]; findings: Finding[] };
+type RiskRow = { cve: string; nvd: { state: string; cvss: { version: string; score: number; severity: string | null; source: string | null; type: string | null } | null; kev_state: string; kev_date_added: string | null; cwes: string[] }; epss: { state: string; score: number | null; percentile: number | null; date: string | null } };
+type RiskLookup = { candidate_count: number; truncated: boolean; incomplete: boolean; records: RiskRow[]; sources: Record<string, { state: string; queried_at: string; source: string }> };
+type Report = { risk_lookup?: RiskLookup; library_lookup?: LibraryLookup; checks?: Check[]; ruleset_version?: string; origin: string; audited_at: string; http_status: number; tls_version: string | null; certificate_days_remaining: number | null; scope: string; limitations: string[]; findings: Finding[] };
 type Audit = { id: string; status: string; message: string; report: Report | null };
 const terminal = ['completed', 'partial', 'failed', 'rejected'];
 
@@ -70,7 +72,7 @@ export default function WebAudit() {
     if (!challenge || !consent || busy || ticket) return;
     setBusy(true); setError('');
     try {
-      const value = await api<Ticket>('/api/web/audits', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ url: challenge.origin, ticket: challenge.ticket, authorized: consent, scope_version: "https-root-osv-1" }) });
+      const value = await api<Ticket>('/api/web/audits', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ url: challenge.origin, ticket: challenge.ticket, authorized: consent, scope_version: "https-root-risk-1" }) });
       setTicket(value); setAudit(undefined);
     } catch (e) { setError(e instanceof Error ? e.message : '検査を開始できません。'); }
     finally { setBusy(false); }
@@ -98,7 +100,7 @@ export default function WebAudit() {
         <p><code>{challenge.content}</code></p>
         <div className="actions"><button className="secondary" onClick={() => save(new Blob([challenge.content + '\n'], { type: 'text/plain;charset=utf-8' }), 'codeaudit-verification.txt')}>確認ファイルを保存 ↓</button></div>
         <p className="muted">有効期限：{new Date(challenge.expires_at * 1000).toLocaleString('ja-JP', { timeZone: 'Asia/Tokyo' })} JST。画面を開いたまま配置してください。</p>
-        <label><input type="checkbox" checked={consent} onChange={e => setConsent(e.target.checked)}/> 管理者から応答ヘッダー・限定HTML静的解析・OSVへのライブラリ名とバージョンの照会について明示的な許可を得ています。</label>
+        <label><input type="checkbox" checked={consent} onChange={e => setConsent(e.target.checked)}/> 管理者から応答ヘッダー・限定HTML静的解析・OSVへのライブラリ名・バージョン、NVD・FIRSTへのCVE番号の照会について明示的な許可を得ています。</label>
         <div className="actions"><button className="primary" disabled={!consent || busy || enabled !== true} onClick={() => void start()}>確認・限定検査開始 →</button></div>
       </div>}
       {ticket && <div role="status"><h3>{audit?.message ?? '検査を受け付けました'}</h3><p className="muted">結果は最大24時間・非公開です。再読み込みすると閲覧権限を失います。</p></div>}
@@ -111,13 +113,14 @@ export default function WebAudit() {
       </section>
       <WebCheckResults checks={report.checks} version={report.ruleset_version}/>
       <LibraryResults lookup={report.library_lookup}/>
+      <RiskResults lookup={report.risk_lookup}/>
       <section className="panel"><h2>設定確認の指摘：{report.findings.length}件</h2>
         {!report.findings.length && <p>{audit?.status === 'partial' ? '部分検査のため指摘の有無を十分に判断できません。' : 'ヘッダーの設定指摘はありません。HTMLの要確認項目は個別判定をご確認ください。安全性の保証ではありません。'}</p>}
         {report.findings.map(f => <article className="panel" key={f.rule_id}><h3>{f.title}</h3><p>{f.evidence}</p><p>{f.remediation}</p><p>関連する弱点分類（参考）：<a href={f.cwe_url} target="_blank" rel="noopener noreferrer">{f.cwe}</a></p></article>)}
         <h3>検査の限界</h3><ul>{report.limitations.map(v => <li key={v}>{v}</li>)}</ul>
       </section>
     </>}
-    <section className="bottom-grid"><article className="panel"><h2>検査範囲</h2><p>HTTPS証明書・TLS、HSTS、CSP、フレーム制御、nosniff、Cookie属性、限定HTML静的解析。対象ホストごと1日3回、サービス全体1日10回、同時1件（確認失敗も含む）。</p></article><article className="panel"><h2>LODとの関連付け</h2><p>設定上の指摘をCWEへの参照とともに出力します。CWEは参考分類であり、CVEや悪用可能性を証明するものではありません。</p><p className="muted">ZAPレポートの読み込みに対応。限定HTML解析とOSVの公開アドバイザリ照合に対応。自動ZAP検査・Gemini・外部ページ巡回は未実装です。</p></article></section>
+    <section className="bottom-grid"><article className="panel"><h2>検査範囲</h2><p>HTTPS証明書・TLS、HSTS、CSP、フレーム制御、nosniff、Cookie属性、限定HTML静的解析。対象ホストごと1日3回、サービス全体1日10回、同時1件（確認失敗も含む）。</p></article><article className="panel"><h2>LODとの関連付け</h2><p>設定上の指摘をCWEへの参照とともに出力します。CWEは参考分類であり、CVEや悪用可能性を証明するものではありません。</p><p className="muted">ZAPレポートの読み込みに対応。限定HTML解析・OSV・NVD・EPSS・KEV掲載情報（NVD経由）に対応。自動ZAP検査・Gemini・外部ページ巡回は未実装です。</p></article></section>
     <ZapImport />
   </>;
 }
@@ -127,7 +130,7 @@ export function WebAuditInfo() {
   return <section className="panel web-audit-info">
     <div className="eyebrow">WEB AUDIT · LIMITED HTTPS CHECK</div>
     <h2>Webサイトの安全設定を確認</h2>
-    <p>管理者が事前登録し、確認ファイルを配置できるHTTPSサイトのみ対象です。確認ファイルとトップページの通常のGET通信（最大2回）だけを使用します。ログイン、巡回、フォーム送信、攻撃的な検査は行いません。トップページのHTMLは最大256KiBを静的解析し、本文・参照URL・スクリプトは保存しません。対応CDNのライブラリ名と明示バージョンのみ最大3件をOSV公開APIへ送信します。サイトURLは送信しません。</p>
+    <p>管理者が事前登録し、確認ファイルを配置できるHTTPSサイトのみ対象です。確認ファイルとトップページの通常のGET通信（最大2回）だけを使用します。ログイン、巡回、フォーム送信、攻撃的な検査は行いません。トップページのHTMLは最大256KiBを静的解析し、本文・参照URL・スクリプトは保存しません。対応CDNのライブラリ名と明示バージョンのみ最大3件をOSV公開APIへ送信します。一致したCVE番号のみ最大10件をNVD・FIRST EPSSへ各1回の一括照会で送信します。サイトURLは送信しません。</p>
     <p>対象サイトの管理者から検査範囲について明示的な許可を得てください。管理権限の確認は法的・契約上の許可を保証しません。</p>
     <p className="muted">結果は非公開・最大24時間です。必要な結果はJSONまたはJSON-LDで保存してください。</p>
     <p>ZAP IMPORTは別途取得したTraditional JSONをブラウザ内で処理する機能です。自動検査や対象への接続は行いません。対応するパッシブ検査ルールだけを公式CWE対応表に接続し、未検証の取込結果として出力します。</p>
@@ -166,5 +169,32 @@ export function LibraryResults({lookup}: {lookup?: LibraryLookup}) {
         </div></div>)}
       </article>)}
     </>}
+  </section>;
+}
+
+export function RiskResults({lookup}: {lookup?: RiskLookup}) {
+  const labels: Record<string, string> = {found: '取得', not_found: '応答にデータなし', rejected: '却下されたCVE', error: '取得失敗'};
+  const kev: Record<string, string> = {listed: '掲載あり', not_reported_by_nvd: 'NVD応答に掲載情報なし', unknown: '不明'};
+  const pct = (n: number | null) => n === null ? '未取得' : (n * 100).toLocaleString('ja-JP', {maximumFractionDigits: 4}) + '%';
+  return <section className="panel"><h2>CVE公開リスク情報</h2>
+    <p className="muted">CVSSは技術的深刻度、EPSSは今後30日間に実環境で悪用が観測される予測確率、KEVは既知の悪用情報です。対象サイト固有の被害確率や悪用可能性ではありません。</p>
+    <p className="muted">KEVはNVD経由の掲載情報で、CISAのカタログを直接照会していません。掲載情報なしは悪用されていない証明ではありません。</p>
+    {!lookup ? <p>旧版の結果：未記録</p> : <>
+      <p>照合対象 {lookup.records.length} / {lookup.candidate_count} CVE（最大10件・識別子順）</p>
+      {lookup.incomplete && <p role="status">一部未取得です。未取得を低リスクと判定しません。</p>}
+      {lookup.truncated && <p>照会上限を超えたCVEがあります。</p>}
+      {!lookup.records.length && <p>照会可能なCVE候補がありません。</p>}
+      {Object.entries(lookup.sources).map(([key, v]) => <p key={key} className="muted">{key.toUpperCase()}：{v.state === 'ok' ? '応答取得' : '取得失敗'} ／ {new Date(v.queried_at).toLocaleString('ja-JP', {timeZone:'Asia/Tokyo'})} JST</p>)}
+      {lookup.records.map(row => <article className="panel" key={row.cve}>
+        <h3><a href={'https://nvd.nist.gov/vuln/detail/' + row.cve} target="_blank" rel="noopener noreferrer">{row.cve}</a></h3>
+        <p>CVSS：{row.nvd.cvss ? row.nvd.cvss.score.toFixed(1) + ' / 10（v' + row.nvd.cvss.version + '・' + (row.nvd.cvss.severity ?? '分類未記録') + '）' : '未取得'} ／ NVD：{labels[row.nvd.state] ?? '不明'}</p>
+        {row.nvd.cvss && <p className="muted">評価元：{row.nvd.cvss.source ?? '未記録'} ／ {row.nvd.cvss.type ?? '未記録'}</p>}
+        <p>EPSS：{pct(row.epss.score)} ／ パーセンタイル：{pct(row.epss.percentile)} ／ {row.epss.date ?? labels[row.epss.state] ?? '未記録'}</p>
+        <p>KEV：{kev[row.nvd.kev_state] ?? '不明'} {row.nvd.kev_date_added ?? ''}</p>
+        {row.nvd.cwes.length > 0 && <p>関連CWE：{row.nvd.cwes.map(c => <a key={c} href={'https://cwe.mitre.org/data/definitions/' + c.slice(4) + '.html'} target="_blank" rel="noopener noreferrer">{c}　</a>)}</p>}
+      </article>)}
+    </>}
+    <p className="muted">出典：<a href="https://nvd.nist.gov/" target="_blank" rel="noopener noreferrer">NIST NVD</a> · <a href="https://www.first.org/epss/" target="_blank" rel="noopener noreferrer">FIRST EPSS</a> · <a href="https://www.cisa.gov/known-exploited-vulnerabilities-catalog" target="_blank" rel="noopener noreferrer">CISA KEV</a></p>
+    <p className="muted">This product uses data from the NVD API but is not endorsed or certified by the NVD.</p>
   </section>;
 }
