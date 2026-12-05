@@ -12,6 +12,7 @@ from app.store import AdmissionError
 from app.web_audit import inspect_public, evaluate, as_jsonld, issue_challenge
 from app.web_api import mount_web_audit
 from app.web_worker import run
+from app.web_html import analyze_html
 
 ORIGIN = "https://example.com"
 
@@ -114,8 +115,7 @@ def test_public_worker_and_export(setup):
     targets = []
     def fetcher(origin, path):
         targets.append((origin,path))
-        return 200, [("Set-Cookie","session=do-not-store")], "TLSv1.3", None, {
-            "state":"pass", "evidence":"fixture"}
+        return 200, [("Set-Cookie","session=do-not-store")], "TLSv1.3", None, analyze_html(b"<html></html>", "example.com")
     def inspector(origin):
         return inspect_public(origin, fetcher=fetcher)
     run(key, db, config, inspector=Mock(side_effect=AssertionError("WebAudit path used")),
@@ -156,3 +156,20 @@ def test_redirect_is_partial_and_body_remains_uninspected():
     assert report["html_state"] == "not_tested"
     assert not report["findings"]
     assert "127.0.0.1" not in json.dumps(report)
+
+
+def test_web_worker_still_verifies_file_before_inspection(setup):
+    _, db, config, _ = setup
+    origin = "https://only.example.org"
+    signed, expected, _ = issue_challenge(origin, config.identity_salt.get_secret_value())
+    row, _ = db.create(origin, origin, web_challenge=signed)
+    verified = []
+    def web_inspector(value, content):
+        verified.append((value, content))
+        return evaluate(200, [], "TLSv1.3", None, analyze_html(b"<html/>","only.example.org"))
+    public = Mock(side_effect=AssertionError("Public path must not be used"))
+    run(row["id"], db, config, inspector=web_inspector,
+        public_inspector=public, reviewer=lambda *args: None)
+    assert verified == [(origin, expected)]
+    assert db.get(row["id"])["status"] == "completed"
+    public.assert_not_called()

@@ -105,7 +105,7 @@ export default function WebAudit({ publicMode = false }: { publicMode?: boolean 
   async function download(format: 'json' | 'jsonld' | 'ttl') {
     if (!ticket) return;
     try {
-      const response = await fetch('/api/web/audits/' + ticket.id + '/download?format=' + (format === 'ttl' ? 'jsonld' : format), { headers: { 'X-CodeAudit-View-Token': ticket.view_token }, signal: AbortSignal.timeout(20000) });
+      const response = await fetch(prefix + '/audits/' + ticket.id + '/download?format=' + (format === 'ttl' ? 'jsonld' : format), { headers: { 'X-CodeAudit-View-Token': ticket.view_token }, signal: AbortSignal.timeout(20000) });
       if (!response.ok) throw new Error();
       if (format === 'ttl') save(turtleBlob(await response.json()), publicMode ? 'codeaudit-public.ttl' : 'codeaudit-web.ttl');
       else save(await response.blob(), (publicMode ? 'codeaudit-public.' : 'codeaudit-web.') + format);
