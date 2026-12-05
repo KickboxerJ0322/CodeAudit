@@ -9,7 +9,7 @@ from pydantic import BaseModel, ConfigDict, Field
 from app.runner import CloudDispatcher
 from app.store import AdmissionError, TERMINAL, authorize, make_store
 from app.web_audit import (WebAuditError, VERIFY_PATH, allowed_origin, as_jsonld,
-                           issue_challenge, read_challenge, web_settings, SCOPE_VERSION)
+                           issue_challenge, read_challenge, web_settings, SCOPE_VERSION, canonical_origin)
 
 
 class ChallengeRequest(BaseModel):
@@ -18,14 +18,17 @@ class ChallengeRequest(BaseModel):
 
 
 class StartRequest(ChallengeRequest):
-    ticket: str = Field(max_length=1500)
+    ticket: str = Field(default="", max_length=1500)
     authorized: bool
     scope_version: str | None = Field(default=None, max_length=50)
 
 
-def mount_web_audit(app, settings):
+def mount_web_audit(app, settings, public=False):
+    prefix = "/api/public" if public else "/api/web"
+    scope_version = "public-root-1" if public else SCOPE_VERSION
     def configured():
-        if not settings.web_audit_enabled or settings.dispatcher != "cloud_run":
+        if (not settings.web_audit_enabled or settings.dispatcher != "cloud_run"
+                or (public and not settings.public_audit_enabled)):
             raise HTTPException(503, "Web監査は停止中です")
         try:
             return web_settings(settings)
@@ -34,25 +37,24 @@ def mount_web_audit(app, settings):
 
     def target(value):
         try:
-            return allowed_origin(settings, value)
+            return canonical_origin(value) if public else allowed_origin(settings, value)
         except WebAuditError as e:
             raise HTTPException(400, str(e)) from None
 
     def store():
         return make_store(configured())
 
-    @app.get("/api/web/config")
+    @app.get(prefix + "/config")
     def config():
         try:
             configured()
-            enabled = bool(settings.web_audit_allowed_hosts.strip())
+            enabled = public or bool(settings.web_audit_allowed_hosts.strip())
         except HTTPException:
             enabled = False
         return {"enabled": enabled, "verification_path": VERIFY_PATH,
-                "max_requests": 2, "daily_per_host": 3, "daily_global": 10,
-                "scope": "管理者登録済みHTTPSホストの確認ファイルとトップページのみ（限定HTML解析・OSV・NVD・EPSS照合・設定時のAI優先順位提案）", "scope_version": SCOPE_VERSION}
+                "max_requests": 1 if public else 2, "daily_per_host": 3, "daily_global": 10,
+                "scope": "公開HTTPSトップページの通常GET 1回（確認コード不要）" if public else "管理者登録済みHTTPSホストの確認ファイルとトップページのみ（限定HTML解析・OSV・NVD・EPSS照合・設定時のAI優先順位提案）", "scope_version": scope_version}
 
-    @app.post("/api/web/challenge")
     def challenge(payload: ChallengeRequest):
         configured()
         origin = target(payload.url)
@@ -60,21 +62,28 @@ def mount_web_audit(app, settings):
         return {"origin": origin, "ticket": ticket, "content": content, "expires_at": expires,
                 "verification_url": origin + VERIFY_PATH}
 
-    @app.post("/api/web/audits", status_code=202)
+    if not public:
+        app.post(prefix + "/challenge")(challenge)
+
+    @app.post(prefix + "/audits", status_code=202)
     async def start(payload: StartRequest):
         s = configured()
         origin = target(payload.url)
-        if not payload.authorized or payload.scope_version != SCOPE_VERSION:
-            raise HTTPException(400, "検査対象の管理者からの明示的な許可と最新画面での検査範囲への同意が必要です")
+        if not payload.authorized or payload.scope_version != scope_version:
+            raise HTTPException(400, "公開情報チェックの範囲への同意が必要です" if public else "検査対象の管理者からの明示的な許可と最新画面での検査範囲への同意が必要です")
+        internal_ticket = payload.ticket
+        if public:
+            # Signed queue envelope, never an ownership verification request.
+            internal_ticket = "public:" + issue_challenge(origin, settings.identity_salt.get_secret_value())[0]
         try:
-            read_challenge(payload.ticket, origin, settings.identity_salt.get_secret_value())
+            read_challenge(internal_ticket.removeprefix("public:") if public else internal_ticket, origin, settings.identity_salt.get_secret_value())
         except WebAuditError as e:
             raise HTTPException(400, str(e)) from None
         db = make_store(s)
         try:
             # Separate database, host-based quota and global cap. Admission precedes
             # ALL network requests, including verification failures.
-            row, token = db.create(origin, origin, web_challenge=payload.ticket, global_limit=10)
+            row, token = db.create(origin, origin, web_challenge=internal_ticket, global_limit=10)
         except AdmissionError as e:
             raise HTTPException(e.status, e.message) from None
         try:
@@ -89,19 +98,20 @@ def mount_web_audit(app, settings):
             raise HTTPException(404, "監査が見つかりません")
         db = store()
         row = db.get(audit_id)
-        if not authorize(row, token) or not row.get("web_challenge"):
+        if (not authorize(row, token) or not row.get("web_challenge")
+                or row["web_challenge"].startswith("public:") != public):
             raise HTTPException(404, "監査が見つかりません")
         if row["status"] not in TERMINAL and row["deadline"] <= time.time():
             db.update(audit_id, status="failed", message="監査時間上限を超えました")
             row = db.get(audit_id)
         return row
 
-    @app.get("/api/web/audits/{audit_id}")
+    @app.get(prefix + "/audits/{audit_id}")
     def status(audit_id: str, x_codeaudit_view_token: str | None = Header(default=None)):
         row = accessible(audit_id, x_codeaudit_view_token)
         return {k: row[k] for k in ("id", "status", "message", "expires_at", "report")}
 
-    @app.get("/api/web/audits/{audit_id}/download")
+    @app.get(prefix + "/audits/{audit_id}/download")
     def download(audit_id: str, format: str = Query(default="jsonld", pattern="^(json|jsonld)$"),
                  x_codeaudit_view_token: str | None = Header(default=None)):
         row = accessible(audit_id, x_codeaudit_view_token)

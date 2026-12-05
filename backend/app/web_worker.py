@@ -5,21 +5,25 @@ from datetime import datetime, timezone
 
 from app.config import Settings
 from app.store import make_store
-from app.web_audit import allowed_origin, inspect, read_challenge, web_settings
+from app.web_audit import allowed_origin, inspect, read_challenge, web_settings, canonical_origin, inspect_public
 from app.web_gemini import review
 
 
-def run(audit_id, db, settings, inspector=inspect, reviewer=review):
+def run(audit_id, db, settings, inspector=inspect, reviewer=review, public_inspector=inspect_public):
     if not db.claim(audit_id):
         return
     try:
         row = db.get(audit_id)
         if not row.get("web_challenge") or row["deadline"] <= time.time():
             raise ValueError()
-        origin = allowed_origin(settings, row["repository_url"])
-        expected = read_challenge(row["web_challenge"], origin, settings.identity_salt.get_secret_value())
-        db.update(audit_id, message="確認ファイルを照合し、許可範囲のみ検査しています")
-        report = inspector(origin, expected)
+        public = row["web_challenge"].startswith("public:")
+        if public and (not settings.public_audit_enabled or not settings.web_audit_enabled):
+            raise ValueError()
+        origin = canonical_origin(row["repository_url"]) if public else allowed_origin(settings, row["repository_url"])
+        signed = row["web_challenge"].removeprefix("public:") if public else row["web_challenge"]
+        expected = read_challenge(signed, origin, settings.identity_salt.get_secret_value())
+        db.update(audit_id, message="公開トップページを限定確認しています" if public else "確認ファイルを照合し、許可範囲のみ検査しています")
+        report = public_inspector(origin) if public else inspector(origin, expected)
         if settings.web_audit_ai_enabled:
             db.update(audit_id, message="公開データと観測結果から改善候補の優先順位を分析しています")
         reviewer(report, settings, row["deadline"])
@@ -27,11 +31,11 @@ def run(audit_id, db, settings, inspector=inspect, reviewer=review):
         status = "completed" if 200 <= report["http_status"] < 300 and report.get("html_state") in {"pass", "not_applicable"} and not report.get("library_lookup", {}).get("incomplete") and not report.get("risk_lookup", {}).get("incomplete") and report.get("ai_review", {}).get("state") != "error" else "partial"
         report["audit_status"] = status
         db.update(audit_id, status=status, report=report,
-                  steps={"verification": "completed", "http": status, "report": "completed"},
+                  steps={"verification": "not_applicable" if public else "completed", "http": status, "report": "completed"},
                   message="限定検査完了" if status == "completed" else "部分検査：正常応答・限定HTML解析・公開脆弱性データ照合・任意AI分析の一部が未完了です")
     except Exception:
         # Never store remote exception strings, untrusted body or headers.
-        db.update(audit_id, status="failed", message="確認ファイル不一致、許可範囲外、通信またはTLSエラー。検査を停止しました")
+        db.update(audit_id, status="failed", message="確認情報不一致、対象範囲外、通信またはTLSエラー。検査を停止しました")
 
 
 def main():

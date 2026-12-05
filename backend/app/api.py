@@ -73,7 +73,7 @@ def create_app(settings=None, store=None, dispatcher=None):
                         "Cache-Control": "no-store",
                     },
                 )
-        if request.method == "POST" and request.url.path in {"/api/audits", "/api/web/challenge", "/api/web/audits"}:
+        if request.method == "POST" and request.url.path in {"/api/audits", "/api/web/challenge", "/api/web/audits", "/api/public/audits"}:
             # Bound requests before JSON parsing, including chunked requests.
             body = bytearray()
             async for chunk in request.stream():
@@ -170,6 +170,7 @@ def create_app(settings=None, store=None, dispatcher=None):
 
     from app.web_api import mount_web_audit
     mount_web_audit(app, settings)
+    mount_web_audit(app, settings, public=True)
 
     dist = ROOT / "frontend" / "dist"
     if dist.exists():

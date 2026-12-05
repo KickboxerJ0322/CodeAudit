@@ -12,6 +12,7 @@
 | 機能 | 内容 | 出力 |
 |---|---|---|
 | CODE AUDIT | 公開GitHubリポジトリの静的解析・任意AI分析 | JSON / Markdown |
+| PUBLIC AUDIT | 確認コード不要の公開HTTPSトップページ限定チェック | JSON / JSON-LD / Turtle |
 | WEB AUDIT | 管理権限を確認したHTTPSサイトの限定検査・公開データ照合 | JSON / JSON-LD / Turtle |
 | ZAP IMPORT | 別途取得したZAP Traditional JSONの限定取込 | JSON-LD / Turtle |
 | AUDIT HISTORY | 手元の監査結果の時系列比較・一括要約 | JSON-LD / Turtle |
@@ -25,6 +26,16 @@
 3. 指摘内容・対象ファイル・行番号・根拠・修正方法を確認し、JSONまたはMarkdownを保存。
 
 Gitleaksは秘密情報らしい値、Semgrepは危険なコードの書き方、Trivyは依存関係・構成の既知の問題を調べます。Gemini 3.5 Flash-Liteは対象テキストを分割分析し、横断統合と必要に応じた追加調査を行います。AI指摘の位置・引用を実在コードと照合します。除外・失敗・未検査はレポートに記録します。コード・インストールスクリプト・コンテナイメージは実行しません。非公開リポジトリ・Git履歴・コンテナ実体は対象外です。
+
+## PUBLIC AUDIT：公開情報を確認する
+
+PUBLIC AUDITはCODE AUDITとWEB AUDITの間にあります。確認コード・確認ファイルの配置は不要です。公開HTTPSのホストURLを入力し、範囲を確認して開始します。パス・クエリ・ポート・認証付きURLは受け付けません。
+
+対象への通信はトップページの通常GET 1回のみ。公開IPv4検証・接続先固定・TLS検証を使用し、非公開IP、リダイレクト追跡、巡回、ログイン、フォーム送信、JavaScript実行、攻撃的検査を行いません。サイトの利用条件を尊重してください。確認コード不要であることは、あらゆる対象・用途への法的許可を保証しません。
+
+既存のOSV・NVD・FIRST EPSS照合、NVD経由KEV参照、CWE/D3FEND参考分類を利用。Geminiは専用Jobの既存AI設定が有効な場合だけ、既存候補の優先順位と固定の日本語改善案を提示します。自由なAI総合診断ではありません。版を特定できないライブラリは照合対象外で、脆弱性や安全性を断定しません。
+
+専用WebAudit JobとFirestoreを再利用し、WebAuditと合算して対象ホストごと1日3回、全体1日10回、同時1件。結果は閲覧トークンで保護し最大24時間、JSON/JSON-LD/Turtleで非公開保存できます。自動公開しません。WebAuditの許可ホスト・確認ファイル方式は維持します。PublicAuditも既存WebAudit実行基盤が有効な場合に受付し、CODEAUDIT_PUBLIC_AUDIT_ENABLED=falseをAPI・Jobに設定すれば個別停止できます。新規IAM・DB・Jobは不要です。
 
 ## WEB AUDIT：Webサイトの限定検査
 

@@ -31,7 +31,9 @@ function save(blob: Blob, name: string) {
   const link = document.createElement('a'); link.href = url; link.download = name; link.click();
   setTimeout(() => URL.revokeObjectURL(url), 1000);
 }
-export default function WebAudit() {
+export default function WebAudit({ publicMode = false }: { publicMode?: boolean }) {
+  const prefix = publicMode ? "/api/public" : "/api/web";
+  const originId = publicMode ? "public-origin" : "web-origin";
   const [enabled, setEnabled] = useState<boolean>();
   const [pollRetry, setPollRetry] = useState(0);
   const [pollFailed, setPollFailed] = useState(false);
@@ -44,10 +46,10 @@ export default function WebAudit() {
   const [error, setError] = useState('');
   useEffect(() => {
     const controller = new AbortController();
-    api<{ enabled: boolean }>('/api/web/config', { signal: AbortSignal.any([controller.signal, AbortSignal.timeout(15000)]) })
+    api<{ enabled: boolean }>(prefix + '/config', { signal: AbortSignal.any([controller.signal, AbortSignal.timeout(15000)]) })
       .then(v => setEnabled(v.enabled)).catch(() => { if (!controller.signal.aborted) setEnabled(false); });
     return () => controller.abort();
-  }, []);
+  }, [prefix]);
   useEffect(() => {
     if (!ticket) return;
     let stopped = false;
@@ -56,7 +58,7 @@ export default function WebAudit() {
     async function poll() {
       if (!ticket) return;
       try {
-        const value = await api<Audit>('/api/web/audits/' + ticket.id, {
+        const value = await api<Audit>(prefix + '/audits/' + ticket.id, {
           headers: { 'X-CodeAudit-View-Token': ticket.view_token }, signal: AbortSignal.any([controller.signal, AbortSignal.timeout(15000)]),
         });
         if (stopped) return;
@@ -68,11 +70,25 @@ export default function WebAudit() {
     }
     void poll();
     return () => { stopped = true; clearTimeout(timer); controller.abort(); };
-  }, [ticket, pollRetry]);
+  }, [ticket, pollRetry, prefix]);
   async function issue(e: React.FormEvent) {
-    e.preventDefault(); setBusy(true); setError(''); setChallenge(undefined); setConsent(false);
+    e.preventDefault();
+    if (publicMode) {
+      if (!consent || busy || ticket) return;
+      setBusy(true); setError('');
+      try {
+        const value = await api<Ticket>(prefix + '/audits', {
+          method: 'POST', headers: {'Content-Type':'application/json'},
+          body: JSON.stringify({url:url.trim(), authorized:true, scope_version:"public-root-1"})
+        });
+        setTicket(value); setAudit(undefined); setPollFailed(false);
+      } catch (e) { setError(e instanceof Error ? e.message : '検査を開始できません。'); }
+      finally { setBusy(false); }
+      return;
+    }
+    setBusy(true); setError(''); setChallenge(undefined); setConsent(false);
     try {
-      const value = await api<Challenge>('/api/web/challenge', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ url: url.trim() }) });
+      const value = await api<Challenge>(prefix + '/challenge', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ url: url.trim() }) });
       setChallenge(value);
     } catch (e) { setError(e instanceof Error ? e.message : '確認コードを発行できません。'); }
     finally { setBusy(false); }
@@ -81,7 +97,7 @@ export default function WebAudit() {
     if (!challenge || !consent || busy || ticket) return;
     setBusy(true); setError('');
     try {
-      const value = await api<Ticket>('/api/web/audits', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ url: challenge.origin, ticket: challenge.ticket, authorized: consent, scope_version: "https-root-ai-1" }) });
+      const value = await api<Ticket>(prefix + '/audits', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ url: challenge.origin, ticket: challenge.ticket, authorized: consent, scope_version: "https-root-ai-1" }) });
       setTicket(value); setAudit(undefined); setPollFailed(false);
     } catch (e) { setError(e instanceof Error ? e.message : '検査を開始できません。'); }
     finally { setBusy(false); }
@@ -91,20 +107,22 @@ export default function WebAudit() {
     try {
       const response = await fetch('/api/web/audits/' + ticket.id + '/download?format=' + (format === 'ttl' ? 'jsonld' : format), { headers: { 'X-CodeAudit-View-Token': ticket.view_token }, signal: AbortSignal.timeout(20000) });
       if (!response.ok) throw new Error();
-      if (format === 'ttl') save(turtleBlob(await response.json()), 'codeaudit-web.ttl');
-      else save(await response.blob(), 'codeaudit-web.' + format);
+      if (format === 'ttl') save(turtleBlob(await response.json()), publicMode ? 'codeaudit-public.ttl' : 'codeaudit-web.ttl');
+      else save(await response.blob(), (publicMode ? 'codeaudit-public.' : 'codeaudit-web.') + format);
     } catch { setError('レポートを保存できませんでした。'); }
   }
   const report = audit?.report;
   const handoff = report && audit && ['completed','partial'].includes(audit.status) ? buildZapHandoff(report) : null;
   return <>
     <section className="input-card">
+      {publicMode && <><h2>PUBLIC AUDIT</h2><p className="muted">確認コード不要。公開HTTPSトップページの通常GET 1回から安全設定と既知の脆弱性候補を確認します。下層ページやログイン後は対象外です。</p></>}
       {enabled !== true && <p role="status" className="notice">{enabled === undefined ? '受付状態を確認中…' : 'Web監査は現在停止中です。管理者による専用実行環境の準備が必要です。'}</p>}
       {!ticket && <form onSubmit={issue}>
-        <label htmlFor="web-origin">検査対象のWebサイトURL</label>
-        <div className="input-row"><input id="web-origin" type="url" value={url} onChange={e => { setUrl(e.target.value); setChallenge(undefined); setConsent(false); setError(''); }} placeholder="https://example.com/" required maxLength={300} disabled={busy}/><button className="primary" disabled={enabled !== true || busy}>確認コードを発行</button></div>
+        <label htmlFor={originId}>検査対象のWebサイトURL</label>
+        <div className="input-row"><input id={originId} type="url" value={url} onChange={e => { setUrl(e.target.value); setChallenge(undefined); setConsent(false); setError(''); }} placeholder="https://example.com/" required maxLength={300} disabled={busy}/><button className="primary" disabled={enabled !== true || busy || (publicMode && !consent)}>{publicMode ? "公開情報チェック開始 →" : "確認コードを発行"}</button></div>
+        {publicMode && <label className="muted"><input type="checkbox" checked={consent} onChange={e => setConsent(e.target.checked)}/> 公開トップページの通常取得のみで、ログイン・巡回・攻撃的検査はしない範囲を確認しました。ライブラリ名・版はOSVへ、CVE番号はNVD・FIRSTへ、AI有効時は限定観測データのみGeminiへ送信します。サイトの利用条件を尊重して利用します。</label>}
       </form>}
-      {!ticket && challenge && <div className="panel">
+      {!publicMode && !ticket && challenge && <div className="panel">
         <h3>管理権限の確認</h3>
         <p>確認ファイルをダウンロードし、次のURLで公開してください。GitHubに保存するだけでは認証されません。</p>
         <p><code>{challenge.verification_url}</code></p>
@@ -120,7 +138,7 @@ export default function WebAudit() {
       {error && <p role="alert" className="error">{error}</p>}
     </section>
     {report && <>
-      <section className="panel"><h2>Web監査レポート</h2><p><code>{report.origin}</code></p><p>HTTP {report.http_status} / {report.tls_version ?? 'TLS未確認'} / 証明書残日数：{report.certificate_days_remaining ?? '未確認'}</p><p className="muted">{report.scope} · {new Date(report.audited_at).toLocaleString('ja-JP', { timeZone: 'Asia/Tokyo' })} JST</p>
+      <section className="panel"><h2>{publicMode ? "公開情報チェックレポート" : "Web監査レポート"}</h2><p><code>{report.origin}</code></p><p>HTTP {report.http_status} / {report.tls_version ?? 'TLS未確認'} / 証明書残日数：{report.certificate_days_remaining ?? '未確認'}</p><p className="muted">{report.scope} · {new Date(report.audited_at).toLocaleString('ja-JP', { timeZone: 'Asia/Tokyo' })} JST</p>
         <div className="actions"><button className="secondary" onClick={() => void download('json')}>JSON ↓</button><button className="secondary" onClick={() => void download('jsonld')}>JSON-LD ↓</button><button className="secondary" onClick={() => void download('ttl')}>Turtle (.ttl) ↓</button></div>
       </section>
       <section className="panel"><h2>ZAP HANDOFF</h2><p>記録済みのCSP・nosniffの2判定だけを架空のHTTP応答（HAR）に再構成します。実際のHTTP記録ではなく、判定の再現教材です。</p><p className="muted">対象URL、元のヘッダー値、Cookie、HTML、認証情報、監査IDは含みません。その他の項目は架空の固定値です。別途ネットワークを遮断したZAPでのみ利用してください。CodeAuditからZAPを実行・送信することはありません。新しい脆弱性の検出や独立した再検査ではありません。</p>{!handoff && <p>対応する確定済み2項目の判定がないため出力できません。</p>}<button type="button" className="secondary" disabled={!handoff} onClick={()=>{if(handoff)save(new Blob([JSON.stringify(handoff,null,2)],{type:'application/json'}),'codeaudit-zap-reconstruction.har');}}>架空HARを保存 ↓（非公開用）</button></section>
@@ -136,8 +154,8 @@ export default function WebAudit() {
         <h3>検査の限界</h3><ul>{report.limitations.map(v => <li key={v}>{v}</li>)}</ul>
       </section>
     </>}
-    <section className="bottom-grid"><article className="panel"><h2>検査範囲</h2><p>HTTPS証明書・TLS、HSTS、CSP、フレーム制御、nosniff、Cookie属性、限定HTML静的解析。対象ホストごと1日3回、サービス全体1日10回、同時1件（確認失敗も含む）。</p></article><article className="panel"><h2>LODとの関連付け</h2><p>設定上の指摘をCWEへの参照とともに出力します。CWEは参考分類であり、CVEや悪用可能性を証明するものではありません。</p><p className="muted">ZAPレポートの読み込みに対応。限定HTML解析・OSV・NVD・EPSS・KEV掲載情報（NVD経由）に対応。Geminiによる改善候補の優先順位提案（管理者設定が必要）に対応。MITRE D3FENDの防御技術への参考関連付けに対応。自動ZAP検査・外部ページ巡回は未実装です。</p></article></section>
-    <ZapImport />
+    <section className="bottom-grid"><article className="panel"><h2>検査範囲</h2><p>HTTPS証明書・TLS、HSTS、CSP、フレーム制御、nosniff、Cookie属性、限定HTML静的解析。対象ホストごと1日3回、サービス全体1日10回、同時1件。PublicAuditとWebAuditで上限を共有します。</p></article><article className="panel"><h2>LODとの関連付け</h2><p>設定上の指摘をCWEへの参照とともに出力します。CWEは参考分類であり、CVEや悪用可能性を証明するものではありません。</p><p className="muted">ZAPレポートの読み込みに対応。限定HTML解析・OSV・NVD・EPSS・KEV掲載情報（NVD経由）に対応。Geminiによる改善候補の優先順位提案（管理者設定が必要）に対応。MITRE D3FENDの防御技術への参考関連付けに対応。自動ZAP検査・外部ページ巡回は未実装です。</p></article></section>
+    {!publicMode && <ZapImport />}
   </>;
 }
 

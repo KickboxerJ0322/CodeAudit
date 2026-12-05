@@ -32,6 +32,7 @@ class Settings(BaseSettings):
     project: str = Field(default="jumpeicloud", validation_alias="GOOGLE_CLOUD_PROJECT")
     region: str = "asia-northeast1"
     job_name: str = "codeaudit-worker"
+    public_audit_enabled: bool = True
     web_audit_enabled: bool = False
     web_audit_ai_enabled: bool = False
     web_audit_allowed_hosts: str = ""

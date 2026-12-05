@@ -273,12 +273,25 @@ def inspect(origin, expected, fetcher=fetch_https, pause=time.sleep, query=query
     return attach_defense(result)
 
 
+def inspect_public(origin, fetcher=fetch_https, query=query_osv, risk_query=query_public):
+    # Same pinned public IPv4 transport and strict origin policy, one GET only.
+    origin = canonical_origin(origin)
+    result = evaluate(*fetcher(origin, "/"))
+    result["audit_kind"] = "public"
+    result["scope"] = "PublicAudit: 公開HTTPSトップページへの通常GET 1回・限定HTML静的解析"
+    result["checks"].insert(0, observation("verification", "not_applicable",
+        "確認ファイル不要の公開情報チェック。管理権限・脆弱性の存在は証明しません"))
+    enrich(result, query=query)
+    enrich_risk(result, query=risk_query)
+    return attach_defense(result)
+
+
 def as_jsonld(report):
     # Private export: use global CWE URLs; no claim of verified vulnerability.
-    audit_id = "urn:codeaudit:web:" + report["audit_id"]
+    audit_id = "urn:codeaudit:" + ("public:" if report.get("audit_kind") == "public" else "web:") + report["audit_id"]
     document = {"@context": {"schema": "https://schema.org/", "dct": "http://purl.org/dc/terms/", "prov": "http://www.w3.org/ns/prov#",
                          "ca": "https://codeaudit-331230486346.asia-northeast1.run.app/vocab#"},
-            "@id": audit_id, "@type": "schema:Report", "schema:name": "CodeAudit WebAudit",
+            "@id": audit_id, "@type": "schema:Report", "schema:name": "CodeAudit PublicAudit" if report.get("audit_kind") == "public" else "CodeAudit WebAudit",
             "schema:about": {"@id": report["origin"]}, "schema:dateCreated": report["audited_at"],
             "schema:description": report["scope"], "schema:hasPart": [
                 {"@id": audit_id + ":" + f["rule_id"], "@type": "schema:CreativeWork",
