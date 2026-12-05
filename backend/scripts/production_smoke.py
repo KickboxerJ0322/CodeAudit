@@ -87,8 +87,8 @@ def check_public(path, fetch):
 
 def check_private(path, fetch):
     status, headers, _ = fetch("GET", path, False)
-    require(status == 401, "Expected HTTP 401 without credentials")
-    require(headers.get("www-authenticate", "").lower().startswith("basic "), "Missing Basic challenge")
+    require(status == (404 if path == "/lod/use-cases/unknown" else 200), "Unexpected application status")
+    require("www-authenticate" not in headers, "Unexpected Basic challenge")
     require(headers.get("cache-control") == "no-store", "Missing no-store")
     require("access-control-allow-origin" not in headers, "Private response exposed public CORS")
 
@@ -117,7 +117,7 @@ def run(fetch=request, log=print):
     checks = [("health", lambda: check_health(fetch))]
     checks += [("GET "+p, lambda p=p: check_public(p, fetch)) for p in PUBLIC_PATHS]
     checks += [("HEAD "+p, lambda p=p: check_head(p, fetch)) for p in HEAD_PATHS]
-    checks += [("private GET "+p, lambda p=p: check_private(p, fetch)) for p in PRIVATE_PATHS]
+    checks += [("application GET "+p, lambda p=p: check_private(p, fetch)) for p in PRIVATE_PATHS]
     failed = 0
     for label, check in checks:
         try:

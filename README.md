@@ -2,10 +2,10 @@
 
 **コードとWebサイトの安全設定を確認し、公開セキュリティデータと結び付ける監査・LOD学習アプリです。**
 
-- [CodeAudit（監査画面）](https://codeaudit-331230486346.asia-northeast1.run.app/) — 管理者が案内するBasic認証が必要です。
+- [CodeAudit（監査画面）](https://codeaudit-331230486346.asia-northeast1.run.app/) — Basic認証なしで利用できます。
 - [公開LOD教材](https://codeaudit-331230486346.asia-northeast1.run.app/lod) · [OPEN LOD EXPLORER](https://codeaudit-331230486346.asia-northeast1.run.app/lod/explore) — 認証不要の教材専用ページです。公開LODトップから両教材、データ探索、SPARQL LAB、[LOD USE CASES](https://codeaudit-331230486346.asia-northeast1.run.app/lod/use-cases)、データダウンロードに移動できます。活用事例では設定改善・優先順位の検討・根拠追跡を、既存SPARQL結果と個別URIを使って説明します。
 
-ブラウザで利用します。利用者自身のAPIキーやソフトの導入は不要です。監査画面は非公開で、公開教材とは分離しています。稼働状況・設定・利用上限は実際の環境に依存します。
+ブラウザで利用します。利用者自身のAPIキーやソフトの導入は不要です。監査画面は一般公開し、個別の監査結果は閲覧トークンで保護します。公開教材とは分離しています。稼働状況・設定・利用上限は実際の環境に依存します。
 
 ## 機能一覧
 
@@ -20,7 +20,7 @@
 
 ## CODE AUDIT：ソースコードを調べる
 
-1. 認証後、公開GitHubリポジトリのURL（例：`https://github.com/KickboxerJ0322/rain-map`）を入力。
+1. 公開GitHubリポジトリのURL（例：`https://github.com/KickboxerJ0322/rain-map`）を入力。
 2. 監査を開始し、GitHub取得、静的解析、Gemini全体分析、レポート生成を確認。
 3. 指摘内容・対象ファイル・行番号・根拠・修正方法を確認し、JSONまたはMarkdownを保存。
 

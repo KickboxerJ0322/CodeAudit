@@ -174,7 +174,7 @@ HTML = page_start("OPEN LOD DATASET", "/lod") + """<main><div class="hero">
 )+"""</tbody></table></div></section>
 <section class="panel"><h2>再利用とライセンス</h2><p>独自教材・対応表・公開語彙はCC BY 4.0。CodeAudit contributors、データセットURI、ライセンス、変更した場合はその旨を表示してください。
 第三者の参照データには各提供元の条件が適用されます。</p>
-<p><a href="/">通常のCodeAudit監査画面（Basic認証が必要）</a></p></section></main>"""+page_footer()+"</body></html>"
+<p><a href="/">通常のCodeAudit+監査画面</a></p></section></main>"""+page_footer()+"</body></html>"
 
 
 

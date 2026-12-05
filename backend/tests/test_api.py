@@ -149,10 +149,20 @@ def test_markdown_download_preserves_japanese_with_utf8_bom(client):
     assert not json_response.content.startswith(codecs.BOM_UTF8)
     assert json_response.json()["summary"] == report["summary"]
 
-def test_cloud_run_requires_basic_auth_password(settings, monkeypatch):
+def test_cloud_run_without_basic_auth_preserves_tokens(settings, monkeypatch):
     monkeypatch.setenv("K_SERVICE", "codeaudit")
-    with pytest.raises(RuntimeError, match="CODEAUDIT_BASIC_AUTH_PASSWORD"):
-        create_app(settings, dispatcher=NoopDispatcher())
+    with TestClient(create_app(settings, dispatcher=NoopDispatcher())) as client:
+        response = client.get("/api/limits")
+        assert response.status_code == 200
+        assert "www-authenticate" not in response.headers
+        created = client.post("/api/audits", json={"repository_url": URL})
+        assert created.status_code == 202
+        ticket = created.json()
+        endpoint = f"/api/audits/{ticket['id']}"
+        assert client.get(endpoint).status_code == 404
+        assert client.get(endpoint, headers={"X-CodeAudit-View-Token": "wrong"}).status_code == 404
+        assert client.get(endpoint, headers={"X-CodeAudit-View-Token": ticket["view_token"]}).status_code == 200
+        assert client.post("/api/admin/reset-daily-limits").status_code == 503
 
 
 def test_basic_auth_preserves_audit_and_admin_token_checks(settings):

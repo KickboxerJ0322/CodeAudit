@@ -1,6 +1,5 @@
 import asyncio
 import base64
-import os
 import hmac
 import json
 import time
@@ -31,8 +30,6 @@ def request_token(token: str | None, authorization: str | None) -> str:
 def create_app(settings=None, store=None, dispatcher=None):
     settings = settings or Settings()
     password = settings.basic_auth_password.get_secret_value()
-    if not password and (os.environ.get("K_SERVICE") or settings.dispatcher == "cloud_run"):
-        raise RuntimeError("CODEAUDIT_BASIC_AUTH_PASSWORD is required on Cloud Run")
     basic_credentials = base64.b64encode(f"codeaudit:{password}".encode("utf-8")) if password else None
     store = store or make_store(settings)
     dispatcher = dispatcher or (CloudDispatcher(settings) if settings.dispatcher == "cloud_run" else LocalDispatcher(store, settings))

@@ -12,7 +12,7 @@ def fixture(method, path, read_body):
     response = public_response(method, path)
     if response is None:
         assert not read_body, "Private body must never be requested"
-        return 401, {"www-authenticate": 'Basic realm="CodeAudit"', "cache-control": "no-store"}, b""
+        return (404 if path == "/lod/use-cases/unknown" else 200), {"cache-control": "no-store"}, b""
     return response.status_code, dict(response.headers), response.body if read_body else b""
 
 
@@ -23,7 +23,7 @@ def test_smoke_passes_all_fixed_local_responses():
     assert len(smoke["PUBLIC_PATHS"]) == len(set(smoke["PUBLIC_PATHS"]))
 
 
-def test_smoke_detects_public_content_redirect_and_private_auth_regression():
+def test_smoke_detects_public_content_redirect_and_application_auth_regression():
     def broken(method, path, read_body):
         status, headers, body = fixture(method, path, read_body)
         if path == "/lod/use-cases":
@@ -31,7 +31,7 @@ def test_smoke_detects_public_content_redirect_and_private_auth_regression():
         if path == "/lod/sparql/review.json":
             status = 302
         if path == "/api/web/config":
-            status = 200
+            status = 401
         return status, headers, body
     logs = []
     assert smoke["run"](fetch=broken, log=logs.append) == 3

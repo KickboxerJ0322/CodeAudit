@@ -39,14 +39,14 @@ def header(active):
     links = "".join(
         '<a href="'+path+'"'+(' aria-current="page"' if active==path else '')+'>'+html.escape(label)+'</a>'
         for path,label in NAV)
-    return ('<header class="brandbar"><a class="brand" href="/lod">Code<span>Audit2</span></a>'
+    return ('<header class="brandbar"><a class="brand" href="/lod">Code<span>Audit+</span></a>'
             '<span class="eyebrow">OPEN LOD / PUBLIC EDUCATIONAL DATA</span></header>'
             '<nav class="site-nav" aria-label="公開LODナビゲーション">'+links+'</nav>')
 
 def start(title, active):
     return ('<!doctype html><html lang="ja"><head><meta charset="utf-8">'
             '<meta name="viewport" content="width=device-width,initial-scale=1">'
-            '<title>CodeAudit2 | '+html.escape(title)+'</title><style>'+CSS+'</style></head><body>'+header(active))
+            '<title>CodeAudit+ | '+html.escape(title)+'</title><style>'+CSS+'</style></head><body>'+header(active))
 
 def footer():
     return ('<footer>CodeAudit contributors · 独自教材 <a href="https://creativecommons.org/licenses/by/4.0/">CC BY 4.0</a>'
