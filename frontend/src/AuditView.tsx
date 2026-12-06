@@ -1,4 +1,5 @@
 import { useEffect, useState } from 'react';
+import ReportDownloads, {exportExtension, type ExportFormat} from './ReportDownloads';
 
 export type Ticket = { id: string; view_token: string; expires_at: number };
 type Status = { status: string; repository_url: string; message: string; steps: Record<string, string> };
@@ -43,13 +44,13 @@ export default function AuditView({ ticket }: { ticket: Ticket }) {
     setReport(undefined); setStatus(undefined); setLastUpdated(undefined); poll();
     return () => { stopped = true; controller.abort(); clearTimeout(timer); };
   }, [ticket.id, ticket.view_token, retry]);
-  async function download(format: 'json' | 'markdown') {
+  async function download(format: ExportFormat) {
     setDownloading(true);
     try {
       const response = await fetch(`/api/audits/${ticket.id}/download?format=${format}`, { headers: { "X-CodeAudit-View-Token": ticket.view_token }, signal: AbortSignal.timeout(15000) });
       if (!response.ok) throw Error('ダウンロードできません。閲覧期限を確認してください。');
       const address = URL.createObjectURL(await response.blob());
-      const link = document.createElement('a'); link.href = address; link.download = `codeaudit-${ticket.id}.${format === 'json' ? 'json' : 'md'}`; link.click();
+      const link = document.createElement('a'); link.href = address; link.download = `codeaudit-${ticket.id}.${exportExtension(format)}`; link.click();
       setTimeout(() => URL.revokeObjectURL(address), 1000);
     } catch (e) { setError(e instanceof Error ? e.message : 'ダウンロードに失敗しました。'); }
     finally { setDownloading(false); }
@@ -59,7 +60,7 @@ export default function AuditView({ ticket }: { ticket: Ticket }) {
     <section className="panel"><p className="repository-name">{status?.repository_url ?? '監査情報を取得中…'}</p><p role="status">{status?.message}</p>{lastUpdated !== undefined && <p className="muted">進捗の最終取得：{new Date(lastUpdated).toLocaleTimeString('ja-JP')}{error ? '（取得停止中・再取得できます）' : ''}。</p>}{status?.steps.static === 'running' && <p className="muted">Gitleaks、Semgrep、Trivyを順番に実行します。DB取得やツールの時間制限により時間がかかる場合があります。画面を再読み込みせず、進捗の最終取得時刻を確認してください。</p>}<ol className="steps">{[['github', 'GitHub取得'], ['static', '静的解析'], ['gemini', 'Gemini全体分析'], ['report', 'レポート生成']].map(([key, label], i) => <li key={key}><span className="step-num">{i + 1}</span><strong>{label}</strong><span className={`badge state-${status?.steps[key]}`}>{states[status?.steps[key] ?? 'pending'] ?? status?.steps[key]}</span></li>)}</ol><p className="muted">閲覧期限：{new Date(ticket.expires_at * 1000).toLocaleString('ja-JP')}。閲覧トークンは画面のメモリ内に保持します。再読み込みすると結果に戻れないため、レポートをダウンロードしてください。</p></section>
     {error && <div className="panel"><p className="error" role="alert">{error}</p><button className="secondary" onClick={() => setRetry(v => v + 1)}>再取得</button></div>}
     {report && <>
-      <section className="panel report-meta"><div><h2>{states[report.status] ?? report.status}</h2><p className="muted">コミットSHA：<code>{report.commit_sha ?? '未取得'}</code><br/>監査日時：{new Date(report.audited_at).toLocaleString('ja-JP')}</p></div><div className="actions"><button className="secondary" disabled={downloading} onClick={() => download('markdown')}>Markdown ↓</button><button className="secondary" disabled={downloading} onClick={() => download('json')}>JSON ↓</button></div></section>
+      <section className="panel report-meta"><div><h2>{states[report.status] ?? report.status}</h2><p className="muted">コミットSHA：<code>{report.commit_sha ?? '未取得'}</code><br/>監査日時：{new Date(report.audited_at).toLocaleString('ja-JP')}</p></div><ReportDownloads disabled={downloading} onDownload={download}/></section>
       <div className="severity-grid">{Object.entries(severities).map(([key, label], i) => <article className={`severity level-${i}`} key={key}><span>{label}</span><strong>{report.severity_counts[key] ?? 0}</strong><small>検出件数</small></article>)}</div>
       <section className="panel"><h2>監査の概要</h2><p className="muted">同じ根拠の重複指摘は統合して件数を表示しています。確認済みは悪用可能性の証明ではなく、設定確認と予防的な改善提案は別に掲載します。</p><p>{report.summary}</p><p className="muted">{report.disclaimer}</p>{report.warnings.length > 0 && <ul className="warnings">{report.warnings.map((w, i) => <li key={i}>{w}</li>)}</ul>}</section>
       {Object.entries(categories).map(([category, label]) => <section className="panel" key={category}><h2>{label} <span className="muted">{report.findings.filter(f => f.category === category).length}件</span></h2>{!report.findings.some(f => f.category === category) && <p className="muted">該当指摘なし。未検査項目がある場合は、その範囲の安全性は判断できません。</p>}{report.findings.filter(f => f.category === category).map((f, i) => <details className="finding" key={i}><summary><span className="badge">{severities[f.severity]}</span> {f.title}<span className="finding-location">{f.file}{f.evidence_scope === 'file' ? '（ファイル全体）' : `:${f.start_line}`} · {(f.sources ?? [f.source]).join(' + ')}</span></summary><div className="finding-body"><p className="muted">根拠の位置：{f.evidence_verified ? '検証済み' : '未検証'} · AI確信度：{f.confidence === null ? '対象外' : `${Math.round(f.confidence * 100)}%`}（安全性を保証する数値ではありません）</p>{safeCodeLink(f.github_url) && <a className="code-link" href={f.github_url} target="_blank" rel="noopener noreferrer">GitHubで該当コミットのコードを確認 ↗</a>}<h3>危険な理由</h3><p>{f.reason}</p><h3>想定される影響</h3><p>{f.impact}</p><h3>修正方法</h3><p>{f.remediation}</p><h3>マスク済みの根拠</h3><pre><code>{f.evidence}</code></pre></div></details>)}</section>)}

@@ -7,6 +7,7 @@ from fastapi.responses import Response
 from pydantic import BaseModel, ConfigDict, Field
 
 from app.runner import CloudDispatcher
+from app.audit_exports import render_export
 from typing import Literal
 from app.store import AdmissionError, TERMINAL, authorize, make_store
 from app.web_audit import (WebAuditError, VERIFY_PATH, allowed_origin, as_jsonld,
@@ -145,12 +146,12 @@ def mount_web_audit(app, settings, public=False):
         return {k: row[k] for k in ("id", "status", "message", "expires_at", "report")}
 
     @app.get(prefix + "/audits/{audit_id}/download")
-    def download(audit_id: str, format: str = Query(default="jsonld", pattern="^(json|jsonld)$"),
+    def download(audit_id: str, format: str = Query(default="jsonld", pattern="^(markdown|json|jsonld|ttl)$"),
                  x_codeaudit_view_token: str | None = Header(default=None)):
         row = accessible(audit_id, x_codeaudit_view_token)
         if not row["report"]:
             raise HTTPException(409, "レポートはありません")
-        data = as_jsonld(row["report"]) if format == "jsonld" else row["report"]
-        return Response(json.dumps(data, ensure_ascii=False, indent=2),
-                        media_type="application/ld+json" if format == "jsonld" else "application/json",
-                        headers={"Content-Disposition": f'attachment; filename="codeaudit-web-{audit_id}.{format}"'})
+        content, ext, mime = render_export(row["report"], "web", format)
+        name = "public" if public else "web"
+        return Response(content,media_type=mime,
+            headers={"Content-Disposition": f'attachment; filename="codeaudit-{name}-{audit_id}.{ext}"'})

@@ -12,7 +12,7 @@ from fastapi.staticfiles import StaticFiles
 
 from app.config import ROOT, Settings
 from app.models import AuditRequest
-from app.report import markdown
+from app.audit_exports import render_export
 from app.runner import CloudDispatcher, LocalDispatcher, cleanup_orphans
 from app.store import AdmissionError, TERMINAL, authorize, make_store
 
@@ -154,16 +154,11 @@ def create_app(settings=None, store=None, dispatcher=None):
         return row["report"]
 
     @app.get("/api/audits/{audit_id}/download")
-    async def download(audit_id: str, format: str = Query(default="json", pattern="^(json|markdown)$"), x_codeaudit_view_token: str | None = Header(default=None), authorization: str | None = Header(default=None)):
+    async def download(audit_id: str, format: str = Query(default="json", pattern="^(markdown|json|jsonld|ttl)$"), x_codeaudit_view_token: str | None = Header(default=None), authorization: str | None = Header(default=None)):
         row = accessible(audit_id, request_token(x_codeaudit_view_token, authorization))
         if row["report"] is None:
             raise HTTPException(409, "レポートを準備中です")
-        content = markdown(row["report"]) if format == "markdown" else json.dumps(row["report"], ensure_ascii=False, indent=2)
-        # A downloaded file loses its HTTP charset in external viewers. BOM makes
-        # UTF-8 Japanese detectable after saving (including Android viewers).
-        if format == "markdown":
-            content = "\ufeff" + content.lstrip("\ufeff")
-        ext, mime = ("md", "text/markdown; charset=utf-8") if format == "markdown" else ("json", "application/json")
+        content, ext, mime = render_export(row["report"], "code", format)
         return Response(content, media_type=mime, headers={"Content-Disposition": f'attachment; filename="codeaudit-{audit_id}.{ext}"'})
 
     from app.web_api import mount_web_audit

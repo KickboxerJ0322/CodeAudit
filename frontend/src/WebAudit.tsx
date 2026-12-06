@@ -1,6 +1,7 @@
 import { useEffect, useState } from 'react';
 import ZapImport from './ZapImport';
-import {turtleBlob} from './rdfTurtle';
+import ReportDownloads, {exportExtension, type ExportFormat} from './ReportDownloads';
+import {downloadSample} from './sampleExports';
 import LodGraphView from './LodGraph';
 import {webGraph} from './lodGraph';
 
@@ -148,13 +149,12 @@ export default function WebAudit({ publicMode = false }: { publicMode?: boolean 
     } catch (e) { setError(e instanceof Error ? e.message : '検査を開始できません。'); }
     finally { setBusy(false); setUsageRefresh(v => v+1); }
   }
-  async function download(format: 'json' | 'jsonld' | 'ttl') {
+  async function download(format: ExportFormat) {
     if (!ticket) return;
     try {
-      const response = await fetch(prefix + '/audits/' + ticket.id + '/download?format=' + (format === 'ttl' ? 'jsonld' : format), { headers: { 'X-CodeAudit-View-Token': ticket.view_token }, signal: AbortSignal.timeout(20000) });
+      const response = await fetch(prefix + '/audits/' + ticket.id + '/download?format=' + format, { headers: { 'X-CodeAudit-View-Token': ticket.view_token }, signal: AbortSignal.timeout(20000) });
       if (!response.ok) throw new Error();
-      if (format === 'ttl') save(turtleBlob(await response.json()), publicMode ? 'codeaudit-public.ttl' : 'codeaudit-web.ttl');
-      else save(await response.blob(), (publicMode ? 'codeaudit-public.' : 'codeaudit-web.') + format);
+      save(await response.blob(), (publicMode ? 'codeaudit-public.' : 'codeaudit-web.') + exportExtension(format));
     } catch { setError('レポートを保存できませんでした。'); }
   }
   const report = audit?.report;
@@ -187,7 +187,7 @@ export default function WebAudit({ publicMode = false }: { publicMode?: boolean 
     </section>
     {report && <>
       <section className="panel"><h2>{publicMode ? "公開情報チェックレポート" : "Web監査レポート"}</h2><p><code>{report.origin}</code></p><p>HTTP {report.http_status} / {report.tls_version ?? 'TLS未確認'} / 証明書残日数：{report.certificate_days_remaining ?? '未確認'}</p><p className="muted">{report.scope} · {new Date(report.audited_at).toLocaleString('ja-JP', { timeZone: 'Asia/Tokyo' })} JST</p>
-        <div className="actions"><button className="secondary" onClick={() => void download('json')}>JSON ↓</button><button className="secondary" onClick={() => void download('jsonld')}>JSON-LD ↓</button><button className="secondary" onClick={() => void download('ttl')}>Turtle (.ttl) ↓</button></div>
+        <ReportDownloads onDownload={download}/>
       </section>
       <LodGraphView graph={webGraph(report)}/>
       <ZapResults review={report.zap_review}/>
@@ -386,6 +386,7 @@ export function WebAuditSample({publicMode=false,view,onBack,onView}: {
       <section className="panel"><h2>サンプルの処理順序</h2><ol className="steps">{steps.map((step,i)=><li key={step}><span className="step-num">{i+1}</span><strong>{step}</strong><span className="muted">未実行</span></li>)}</ol><button type="button" className="secondary" onClick={()=>onView('report')}>結果サンプルを見る →</button></section>
     </> : <>
       <section className="panel report-meta"><div><h2>{publicMode ? '公開情報チェックレポート' : 'Web監査レポート'}</h2><p><code>https://example.invalid</code></p><p className="muted">対象・判定はすべて架空の例です。監査日時はありません。</p></div><span className="badge">画面サンプル</span></section>
+      <ReportDownloads onDownload={format=>downloadSample(publicMode ? 'public' : 'web',format)}/>
       <WebCheckResults checks={checks} version="画面表示用の架空判定"/>
       {!publicMode && <ZapResults review={{state:'completed',alerts:[{plugin_id:'10015',alert_ref:'10015',risk:0,count:1,cwe:'CWE-525',reference:'https://www.zaproxy.org/docs/alerts/10015/',title:'キャッシュ制御の見直し（架空の検出例）',description:'応答のキャッシュ設定を確認する案内の表示例です。ZAPは実行していません。',remediation:'公開ページか機密情報を含むページかに応じて、保存の可否と期間を検討してください。',risk_label:'情報'}]}}/>}
       <section className="panel"><h2>設定確認の指摘：1件（架空）</h2><h3>CSPの設定を確認</h3><p>Content-Security-Policyがない場合の表示例です。</p><h4>改善案</h4><p>必要な配信元を整理し、CSPを設定して画面の動作を確認します。</p><p className="muted">公開脆弱性データ照合・Geminiは未実行です。実際の結果ではありません。</p><button type="button" className="secondary" onClick={()=>onView('progress')}>進捗サンプルを見る</button></section>

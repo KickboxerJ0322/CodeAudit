@@ -51,3 +51,11 @@ Gemini未設定の場合は、管理者が専用workerに codeaudit-gemini-key �
 新しいZAP結果は細分類のalertRefごとに区別し、日本語の指摘名・説明・改善案、重要度・確信度・件数・公式参照を画面とJSON/JSON-LD/Turtleに出力します。日本語説明はCodeAudit独自の案内です。未登録ルールはその旨を表示し、過去のレポートの詳細を推測して補いません。生の応答、ZAPの証拠文字列、Cookie等は出力しません。
 
 PublicAudit/WebAuditの画面には、同じ専用DBの受付カウンターを使ったサービス全体（10回/日）と入力ホスト（3回/日）の使用回数・残り回数を表示します。失敗も含む受付数であり、両機能は上限を共有します。日本時間0時で集計日が変わり、30秒ごと・開始後・完了後・手動操作で再取得します。取得失敗時に0回と表示しません。 /api/public/usage と /api/web/usage は読み取り専用で、対象への通信や監査起動は行いません。
+
+## 共通のレポート保存形式
+
+CodeAudit・PublicAudit・WebAuditの実結果と画面サンプルは、Markdown（.md）、JSON（.json）、JSON-LD（.jsonld）、Turtle（.ttl）に対応します。実結果のダウンロードAPIはformat=markdown/json/jsonld/ttlを受け付け、既存の閲覧トークン・期限を全形式に適用します。Markdownは日本語の文字化けを避けるUTF-8 BOM付き、JSON系・TurtleはBOMなしです。
+
+Web系Markdownには個別判定、改善案、ZAP詳細、OSV、CVSS/EPSS/KEV、Gemini、防御技術、未検査・限界を記載します。CodeAuditのJSON-LDは指摘と明示的なCVE/CWE識別子を関連付け、原本JSONをJSONリテラルとして保持します。Turtleはサーバー内の固定コンテキストだけでJSON-LDと同じRDFを生成します。外部コンテキスト取得や追加の監査・AI実行は行いません。サンプルは架空・未実行と明記します。
+
+INFOは3機能それぞれの対象・確認できること・利用例・限界を説明するパネルと、共通保存形式の案内に整理しました。

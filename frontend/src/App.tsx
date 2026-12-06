@@ -1,8 +1,9 @@
 import { useEffect, useState } from 'react';
 import { validRepository } from './repository';
-import { markdownBlob } from './downloads';
+import {downloadSample} from './sampleExports';
 import AuditView, { type Ticket } from './AuditView';
-import WebAudit, { WebAuditInfo } from './WebAudit';
+import WebAudit from './WebAudit';
+import ReportDownloads, { ReportFormatsInfo } from './ReportDownloads';
 
 type Limits = { daily_limit: number; concurrency: number; timeout_seconds: number; max_repository_mb: number; retention_hours: number; accepting_audits: boolean; ai_configured: boolean; tools_available: Record<string, boolean>; tools_scope?: string; ai_max_total_tokens: number; ai_max_cost_usd: number; daily_budget_usd: number };
 type Usage = { used_today: number; remaining_today: number; reserved_budget_usd: number; active_audits: number; next_audit_reservation_usd: number; can_start: boolean; block_reason: string; block_code: string; day_jst: string; identity_scope: string };
@@ -40,24 +41,42 @@ export default function App() {
         <section className="bottom-grid"><article className="panel"><h2>無料利用の上限と現在の利用状況</h2>{limits ? <div className="limits"><span><strong>{limits.daily_limit}回</strong> / 日・利用者</span><span><strong>{limits.max_repository_mb}MB</strong> / リポジトリ</span><span><strong>{limits.timeout_seconds / 60}分</strong> / 監査</span><span><strong>{limits.concurrency}件</strong> / 同時監査</span></div> : <p className="muted">API未接続。設定上限はバックエンド起動後に表示します。</p>}{limits && <div className="usage-summary"><p><strong>本日の利用：{usage ? `${usage.used_today} / ${limits.daily_limit}回` : '取得中'}</strong>（残り{usage ? usage.remaining_today + '回' : '未取得'}）</p><p role="status"><strong>受付状態：{usage ? (usage.can_start ? '受付可能' : '受付不可') : '確認中'}</strong>{usage && !usage.can_start ? ` — ${usage.block_reason}` : ''}</p><p>判定日（日本時間）：{usage?.day_jst ?? '取得中'}</p><p>現在の同時監査：{usage ? `${usage.active_audits} / ${limits.concurrency}件` : '取得中'}</p><p>AIの1監査上限：{limits.ai_max_total_tokens.toLocaleString()}トークン / ${limits.ai_max_cost_usd.toFixed(2)} USD</p><p>本日のAI予算予約額：{usage ? `${usage.reserved_budget_usd.toFixed(2)} / ${limits.daily_budget_usd.toFixed(2)} USD` : '取得中'}</p><p>次の監査に必要なAI予算予約額：{usage ? usage.next_audit_reservation_usd.toFixed(2) + ' USD' : '取得中'}</p><p className="muted">これはCodeAuditのFirestore／SQLiteが判定に使う数値です。回数はブラウザ単位ではなく、サーバーが識別する接続元ネットワーク単位です。AI予算は全利用者共通です。費用は実請求額ではなく監査受付時の予約額で、実消費トークン累計は未計測です。受付状態は取得時点の値で、他の利用者の受付により変わる場合があります。</p></div>}<p className="muted">回数制限は日本時間の午前0時に更新します。結果は{limits?.retention_hours ?? 24}時間で閲覧不可となります。同じネットワークでは回数制限を共有する場合があります。</p></article><article className="panel"><h2>画面サンプルを確認</h2><p className="muted">架空のデータで、監査の流れと日本語レポートの表示を確認できます。</p><div className="actions"><button className="secondary" onClick={() => setView('progress')}>進捗サンプル</button><button className="secondary" onClick={() => setView('report')}>結果サンプル ↗</button></div></article></section>
       </> : view === 'info' ? <><button className="back" onClick={() => setView('home')}>← ホームに戻る</button>      <div className="notice">{limits ? (!limits.accepting_audits ? '現在、監査受付を停止しています。' : `公開リポジトリを監査できます。${limits.ai_configured ? '' : ' Geminiキー未設定：AIは未検査となります。'}${limits.tools_scope === 'worker' ? ' 解析ツールはワーカーで実行し、状態をレポートに記録します。' : Object.values(limits.tools_available).every(Boolean) ? '' : ' 未導入の静的解析ツールは未検査となります。'}`) : 'APIの設定を確認中です。バックエンドが起動していることを確認してください。'}</div>
         <AuditModesInfo />
-        <section className="hero"><div className="eyebrow">AI SECURITY CODE REVIEW</div><h1>コードの安全性を、<br/><span>わかりやすく。</span></h1><p>公開GitHubリポジトリのセキュリティをチェック。<br/>問題の理由から直し方まで、日本語で理解できます。</p></section>
-                <div className="section-heading"><h2>コードを、複数の視点から。</h2><span>実行状況・検査範囲はレポートに明示</span></div><section className="features">{[['01', '秘密情報の漏えい', 'APIキーやパスワードがコードに残っていないかを調査します。', 'GITLEAKS'], ['02', '危険なコードと依存関係', '入力値の扱い、認証・認可、ライブラリの脆弱性を確認します。', 'SEMGREP / TRIVY'], ['03', 'リポジトリ全体のAI分析', '全対象ファイルとファイル間の関係を確認し、具体的な修正方法を提案します。', 'GEMINI']].map(([n, title, text, tool]) => <article className="feature" key={n}><span className="feature-num">{n}</span><h3>{title}</h3><p>{text}</p><small>{tool}</small></article>)}</section>
-
-        <WebAuditInfo />
+        <ReportFormatsInfo />
 
 </> : view === 'audit' && ticket ? <><button className="back" onClick={() => setView('home')}>← ホームに戻る</button><AuditView ticket={ticket}/></> : <>
         <button className="back" onClick={() => setView('home')}>← ホームに戻る</button><div className="eyebrow">DESIGN SAMPLE · 実際の監査結果ではありません</div><h1 className="page-title">{view === 'progress' ? '監査の進捗' : '監査レポート'}</h1>
         {view === 'progress' ? <section className="panel"><p>サンプル表示です。ジョブは実行していません。</p><ol className="steps">{steps.map((s, i) => <li key={s}><span className="step-num">{i + 1}</span><strong>{s}</strong><span className="muted">未実行</span></li>)}</ol><button className="secondary" onClick={() => setView('report')}>結果の表示サンプルを見る →</button></section> : <ReportSample />}
       </>}
-    </main><footer><span>CodeAudit+ <span className="muted">/ コード・Webの限定監査とLinked Open Data</span></span><span>検出がなくても、安全性を完全には保証しません。</span></footer>
+    </main><footer><span>CodeAudit+</span><span>検出がなくても、安全性を完全には保証しません。</span></footer>
   </div>;
 }
 function ReportSample() {
-  const sample = { sample: true, status: 'not_executed', repository: 'example/demo-repository', commit_sha: null, audited_at: null, analyzed_files: 0, excluded_files: 0, findings: [{ category: 'recommendation', severity: 'low', title: '入力値の長さに上限を設ける（架空の例）', file: 'src/example.ts', line: 12, confidence: null }] };
-  function download(format: 'json' | 'md') { const content = format === 'json' ? JSON.stringify(sample, null, 2) : '# CodeAudit 画面サンプル\n\n実際の監査結果ではありません。監査未実行。\n\n## 入力値の長さに上限を設ける（架空の例）\n\n分類：セキュリティ改善の推奨事項\n\n長すぎる入力による負荷を抑えるため、文字数制限を検討してください。\n'; const link = document.createElement('a'); const address = URL.createObjectURL(format === 'md' ? markdownBlob(content) : new Blob([content], { type: 'application/json;charset=utf-8' })); link.href = address; link.download = `codeaudit-sample.${format}`; link.click(); setTimeout(() => URL.revokeObjectURL(address), 1000); }
-  return <><section className="panel report-meta"><div><h2>example / demo-repository</h2><p className="muted">架空のリポジトリ · コミットSHA：なし · 監査日時：なし</p></div><span className="badge">監査未実行</span></section><div className="severity-grid">{['重大', '高', '中', '低'].map((s, i) => <article className={`severity level-${i}`} key={s}><span>{s}</span><strong>{i === 3 ? '1' : '0'}</strong><small>サンプル件数</small></article>)}</div><section className="panel"><h2>問題の詳細</h2><span className="badge">セキュリティ改善の推奨事項</span><h3>入力値の長さに上限を設ける（架空の例）</h3><code>src/example.ts : 12</code><p>非常に長い入力を受け付けると、処理に必要なメモリや時間が増える可能性があります。</p><h3>修正方法</h3><p>入力の文字数上限を決め、サーバー側で検証します。上限を超えた場合は、利用者にわかりやすいエラーを返します。</p><p className="muted">AI確信度：なし（AI未実行） · コードの根拠：未検証 · GitHubリンク：実データがないため未表示</p></section><section className="panel"><h2>監査範囲</h2><p>分析対象：0ファイル / 除外：0ファイル。Gitleaks・Semgrep・Trivy・Geminiはすべて未実行です。</p><p className="muted">本番レポートでは「確認された問題」「設定確認が必要な問題」「セキュリティ改善の推奨事項」を分け、未検査項目と対象・除外ファイルを表示します。</p><div className="actions"><button className="secondary" onClick={() => download('md')}>サンプルMarkdown ↓</button><button className="secondary" onClick={() => download('json')}>サンプルJSON ↓</button></div></section></>;
+  return <><section className="panel report-meta"><div><h2>example / demo-repository</h2><p className="muted">架空のリポジトリ · コミットSHA：なし · 監査日時：なし</p></div><span className="badge">監査未実行</span></section><div className="severity-grid">{['重大', '高', '中', '低'].map((s, i) => <article className={`severity level-${i}`} key={s}><span>{s}</span><strong>{i === 3 ? '1' : '0'}</strong><small>サンプル件数</small></article>)}</div><section className="panel"><h2>問題の詳細</h2><span className="badge">セキュリティ改善の推奨事項</span><h3>入力値の長さに上限を設ける（架空の例）</h3><code>src/example.ts : 12</code><p>非常に長い入力を受け付けると、処理に必要なメモリや時間が増える可能性があります。</p><h3>修正方法</h3><p>入力の文字数上限を決め、サーバー側で検証します。上限を超えた場合は、利用者にわかりやすいエラーを返します。</p><p className="muted">AI確信度：なし（AI未実行） · コードの根拠：未検証 · GitHubリンク：実データがないため未表示</p></section><section className="panel"><h2>監査範囲</h2><p>分析対象：0ファイル / 除外：0ファイル。Gitleaks・Semgrep・Trivy・Geminiはすべて未実行です。</p><p className="muted">本番レポートでは「確認された問題」「設定確認が必要な問題」「セキュリティ改善の推奨事項」を分け、未検査項目と対象・除外ファイルを表示します。</p><ReportDownloads onDownload={format=>downloadSample('code',format)}/></section></>;
 }
 
 export function AuditModesInfo() {
-  return <section className="panel web-audit-info"><h2>3つの監査の違い</h2><div className="history-table-wrap"><table className="history-table"><thead><tr><th>機能</th><th>調べるもの</th><th>利用方法・特徴</th></tr></thead><tbody><tr><td>CODE AUDIT</td><td>GitHubの公開ソースコード</td><td>秘密情報、危険なコード、依存ライブラリを静的解析とAIで確認</td></tr><tr><td>PUBLIC AUDIT</td><td>公開HTTPSトップページ</td><td>確認コード不要。通常GET 1回で公開情報と脆弱性候補を限定確認</td></tr><tr><td>WEB AUDIT</td><td>管理者が許可したHTTPSトップページ</td><td>90日間再利用できる確認コード。応答のZAPパッシブ解析、任意のライブラリ・CVE照合、設定時のGemini提案に対応</td></tr></tbody></table></div><p className="muted">全機能で結果の保存を推奨します。Web系は下層ページ・ログイン後・攻撃的検査を行わず、実際の悪用可能性や安全性を保証しません。ZAPは取得済み応答のパッシブ解析のみです。</p></section>;
+  return <>
+    <h1 className="page-title">目的に合わせて選べる、3つの監査</h1>
+    <section className="panel web-audit-info"><h2>CODE AUDIT：プログラムの中身を調べる</h2>
+      <p><strong>対象：</strong>GitHubで公開されているソースコードです。</p>
+      <p>リポジトリのURLを入力すると、パスワードやAPIキーの置き忘れ、危険につながる書き方、使っているライブラリの既知の脆弱性を調べます。Geminiはコードの処理や設計も分析し、理由と直し方を日本語で整理します。</p>
+      <p><strong>使う道具：</strong>Gitleaks・Semgrep CE・Trivy・Gemini。</p>
+      <p><strong>こんなとき：</strong>公開前のコード確認や、改修すべき箇所を探したいときに。</p>
+      <p className="muted">対象コードは実行しません。非公開リポジトリや実際のログイン動作は調べません。処理の失敗・未検査は結果に記録します。</p>
+    </section>
+    <section className="panel web-audit-info"><h2>PUBLIC AUDIT：公開ページを手軽に確認する</h2>
+      <p><strong>対象：</strong>誰でも閲覧できるHTTPSサイトのトップページです。</p>
+      <p>URLと検査範囲を確認して開始します。確認コードは不要です。暗号化通信、ブラウザ向けの安全設定、Cookieの保護、HTMLの記述を調べ、特定できたライブラリの名前・バージョンを公開脆弱性データと照合します。</p>
+      <p><strong>こんなとき：</strong>公開中のページの安全設定を、まず確認したいときに。</p>
+      <p className="muted">通常GETは1回。下層ページ、ログイン後、JavaScriptの実行、ZAP解析、攻撃的検査は行いません。サイトの利用条件を尊重してください。</p>
+    </section>
+    <section className="panel web-audit-info"><h2>WEB AUDIT：管理するサイトを詳しく確認する</h2>
+      <p><strong>対象：</strong>管理者が許可リストへ登録した、検査許可のあるHTTPSサイトのトップページです。</p>
+      <p>発行した確認ファイルをサイトに配置し、管理権限を確認してから開始します。PublicAuditと共通の確認に加え、取得済み応答のZAPパッシブ解析で、設定の見直し候補を日本語で確認できます。ライブラリの名前・バージョンやCVE番号を補足して照会することもできます。</p>
+      <p>OSV・NVD・FIRST EPSS・NVD経由のCISA KEV情報を照合し、深刻度や対応の優先順位を考える材料を整理します。CWE・D3FENDは弱点分類や防御技術への参考関連付けです。Gemini提案は管理者の有効化とAPIキー設定が必要です。</p>
+      <p><strong>こんなとき：</strong>自分のサイトや、明示的な検査許可を得たサイトの改善に。</p>
+      <p className="muted">確認コードは90日間再利用できます。再利用用JSONは手元で保管し、後日読み込んでください。各監査で確認ファイルを照合します。巡回、ログイン、フォーム送信、攻撃的検査は行いません。</p>
+    </section>
+    <p className="muted">どの機能も安全性を保証するものではありません。Web系はPublicAuditとWebAuditで日次上限を共有します。利用回数は各画面で確認できます。結果の閲覧は最大24時間です。</p>
+  </>;
 }
