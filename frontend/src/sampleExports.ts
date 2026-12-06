@@ -10,7 +10,7 @@ export function sampleExport(kind:Kind,format:ExportFormat):Blob {
     target:kind==='code'?'https://github.com/example/demo-repository':'https://example.invalid',
     description:'画面表示の一部をまとめた架空サンプルです。監査は実行していません。',
     findings:[{title,remediation:guidance}]};
-  const document={'@context':{schema:'https://schema.org/',ca:'https://codeaudit-331230486346.asia-northeast1.run.app/vocab#'},
+  const document={'@context':{schema:'https://schema.org/',dct:'http://purl.org/dc/terms/',ca:'https://codeaudit-331230486346.asia-northeast1.run.app/vocab#'},
     '@id':'urn:codeaudit:sample:'+kind,'@type':'schema:Report','schema:name':name+' 画面サンプル',
     'ca:sample':true,'ca:auditStatus':'not_executed','schema:description':report.description,
     'schema:hasPart':[{'@id':'urn:codeaudit:sample:'+kind+':finding','@type':'schema:CreativeWork',
