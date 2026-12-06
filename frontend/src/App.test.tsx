@@ -31,7 +31,7 @@ test('WebAuditの概要はINFOへ移動し、検査画面の入力と安全上�
   expect(web).not.toContain('管理者が事前登録し、確認ファイルを配置できるHTTPSサイトのみ対象です');
   expect(web).toContain('検査対象のWebサイトURL');
   expect(web).toContain('確認コードを発行');
-  expect(web).toContain('検査範囲');
+  expect(web).toContain('画面サンプルを確認');
   const info = renderToStaticMarkup(<WebAuditInfo />);
   expect(info).toContain('WEB AUDIT · LIMITED HTTPS CHECK');
   expect(info).toContain('Webサイトの安全設定を確認');

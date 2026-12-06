@@ -35,6 +35,7 @@ function save(blob: Blob, name: string) {
 export default function WebAudit({ publicMode = false }: { publicMode?: boolean }) {
   const prefix = publicMode ? "/api/public" : "/api/web";
   const originId = publicMode ? "public-origin" : "web-origin";
+  const [sampleView, setSampleView] = useState<"progress" | "report">();
   const [usage, setUsage] = useState<WebUsage>();
   const [usageTarget, setUsageTarget] = useState("");
   const [usageRefresh, setUsageRefresh] = useState(0);
@@ -157,11 +158,10 @@ export default function WebAudit({ publicMode = false }: { publicMode?: boolean 
     } catch { setError('レポートを保存できませんでした。'); }
   }
   const report = audit?.report;
+  if (sampleView) return <WebAuditSample publicMode={publicMode} view={sampleView} onBack={() => setSampleView(undefined)} onView={setSampleView}/>;
   return <>
     <section className="input-card">
-      {publicMode && <><h2>PUBLIC AUDIT</h2><p className="muted">確認コード不要。公開HTTPSトップページの通常GET 1回から安全設定と既知の脆弱性候補を確認します。下層ページやログイン後は対象外です。</p></>}
       {enabled !== true && <p role="status" className="notice">{enabled === undefined ? '受付状態を確認中…' : 'Web監査は現在停止中です。管理者による専用実行環境の準備が必要です。'}</p>}
-      <WebUsagePanel usage={usage} failed={usageFailed} onRefresh={() => {setUsageTarget(url.trim());setUsageRefresh(v => v+1);}}/>
       {!ticket && <form onSubmit={issue}>
         <label htmlFor={originId}>検査対象のWebサイトURL</label>
         <div className="input-row"><input id={originId} type="url" value={url} onChange={e => { setUrl(e.target.value); setChallenge(undefined); setConsent(false); setError(''); }} placeholder="https://example.com/" required maxLength={300} disabled={busy} onBlur={() => setUsageTarget(url.trim())}/><button className="primary" disabled={enabled !== true || busy || (publicMode && !consent)}>{publicMode ? "公開情報チェック開始 →" : "確認コードを発行"}</button></div>
@@ -202,7 +202,16 @@ export default function WebAudit({ publicMode = false }: { publicMode?: boolean 
         <h3>検査の限界</h3><ul>{report.limitations.map(v => <li key={v}>{v}</li>)}</ul>
       </section>
     </>}
-    <section className="bottom-grid"><article className="panel"><h2>検査範囲</h2><p>HTTPS証明書・TLS、HSTS、CSP、フレーム制御、nosniff、Cookie属性、限定HTML静的解析。対象ホストごと1日3回、サービス全体1日10回、同時1件。PublicAuditとWebAuditで上限を共有します。</p></article><article className="panel"><h2>LODとの関連付け</h2><p>設定上の指摘をCWEへの参照とともに出力します。CWEは参考分類であり、CVEや悪用可能性を証明するものではありません。</p><p className="muted">ZAPレポートの読み込みに対応。限定HTML解析・OSV・NVD・EPSS・KEV掲載情報（NVD経由）に対応。Geminiによる改善候補の優先順位提案（管理者設定が必要）に対応。MITRE D3FENDの防御技術への参考関連付けに対応。WebAuditでは取得済み応答のZAPパッシブ解析を実行します。外部ページ巡回・ログイン・能動的な攻撃検査は行いません。</p></article></section>
+    <section className="bottom-grid web-audit-bottom">
+      <article className="panel"><h2>無料利用の上限と現在の利用状況</h2>
+        <div className="limits"><span><strong>{usage?.host_limit ?? 3}回</strong> / 日・ホスト</span><span><strong>{usage?.global_limit ?? 10}回</strong> / 日・サービス全体</span><span><strong>{usage?.concurrency ?? 1}件</strong> / 同時監査</span><span><strong>24時間</strong> / 結果の閲覧期限</span></div>
+        <WebUsagePanel usage={usage} failed={usageFailed} onRefresh={() => {setUsageTarget(url.trim());setUsageRefresh(v => v+1);}}/>
+      </article>
+      <article className="panel"><h2>画面サンプルを確認</h2>
+        <p className="muted">架空のデータで、監査の流れと日本語レポートの表示を確認できます。</p>
+        <div className="actions"><button type="button" className="secondary" onClick={() => setSampleView('progress')}>進捗サンプル</button><button type="button" className="secondary" onClick={() => setSampleView('report')}>結果サンプル ↗</button></div>
+      </article>
+    </section>
     {!publicMode && <ZapImport />}
   </>;
 }
@@ -353,4 +362,33 @@ export function ZapResults({review}: {review?:ZapReview}) {
       <a href={a.reference} target="_blank" rel="noopener noreferrer">ZAP公式資料：{a.alert_ref ?? a.plugin_id}</a>
     </article>)}
   </section>;
+}
+
+export function WebAuditSample({publicMode=false,view,onBack,onView}: {
+  publicMode?:boolean;view:'progress'|'report';onBack:()=>void;onView:(view:'progress'|'report')=>void;
+}) {
+  const name=publicMode ? 'PUBLIC AUDIT' : 'WEB AUDIT';
+  const steps=publicMode
+    ? ['公開トップページ取得','安全設定・HTML解析','公開脆弱性データとの照合','レポート生成']
+    : ['確認ファイルの照合','トップページ取得・安全設定解析','ZAPパッシブ解析','公開脆弱性データとの照合・Gemini提案','レポート生成'];
+  const checks:Check[]=[
+    {rule_id:'verification',name:'管理権限の確認',state:publicMode ? 'not_applicable' : 'pass',evidence:'架空の判定例です。実際の確認ファイル照合は行っていません。'},
+    {rule_id:'http',name:'HTTP応答',state:'pass',evidence:'HTTP 200（架空の例。実通信なし）'},
+    {rule_id:'csp',name:'Content Security Policy',state:'review',evidence:'CSPヘッダーが未設定という架空の例です。'},
+    {rule_id:'nosniff',name:'X-Content-Type-Options',state:'pass',evidence:'nosniffがあるという架空の例です。'}
+  ];
+  return <>
+    <button type="button" className="back" onClick={onBack}>← {name}に戻る</button>
+    <div className="eyebrow">DESIGN SAMPLE · 実際の監査結果ではありません</div>
+    <h1 className="page-title">{name}：{view==='progress' ? '監査の進捗サンプル' : '監査レポートサンプル'}</h1>
+    <p className="muted">表示用の架空データです。監査ジョブ・対象サイトへの通信・外部API・AIは実行せず、利用回数を消費しません。</p>
+    {view==='progress' ? <>
+      <section className="panel"><h2>サンプルの処理順序</h2><ol className="steps">{steps.map((step,i)=><li key={step}><span className="step-num">{i+1}</span><strong>{step}</strong><span className="muted">未実行</span></li>)}</ol><button type="button" className="secondary" onClick={()=>onView('report')}>結果サンプルを見る →</button></section>
+    </> : <>
+      <section className="panel report-meta"><div><h2>{publicMode ? '公開情報チェックレポート' : 'Web監査レポート'}</h2><p><code>https://example.invalid</code></p><p className="muted">対象・判定はすべて架空の例です。監査日時はありません。</p></div><span className="badge">画面サンプル</span></section>
+      <WebCheckResults checks={checks} version="画面表示用の架空判定"/>
+      {!publicMode && <ZapResults review={{state:'completed',alerts:[{plugin_id:'10015',alert_ref:'10015',risk:0,count:1,cwe:'CWE-525',reference:'https://www.zaproxy.org/docs/alerts/10015/',title:'キャッシュ制御の見直し（架空の検出例）',description:'応答のキャッシュ設定を確認する案内の表示例です。ZAPは実行していません。',remediation:'公開ページか機密情報を含むページかに応じて、保存の可否と期間を検討してください。',risk_label:'情報'}]}}/>}
+      <section className="panel"><h2>設定確認の指摘：1件（架空）</h2><h3>CSPの設定を確認</h3><p>Content-Security-Policyがない場合の表示例です。</p><h4>改善案</h4><p>必要な配信元を整理し、CSPを設定して画面の動作を確認します。</p><p className="muted">公開脆弱性データ照合・Geminiは未実行です。実際の結果ではありません。</p><button type="button" className="secondary" onClick={()=>onView('progress')}>進捗サンプルを見る</button></section>
+    </>}
+  </>;
 }

@@ -40,3 +40,5 @@
 .lod-panel .lod-explorer{margin-top:18px}.lod-explorer select{display:block;width:100%;max-width:100%;margin:8px 0 12px;padding:9px;color:inherit;background:#111b29;border:1px solid #364760;border-radius:7px}.lod-svg-wrap{overflow-x:auto;background:#0d141e;border:1px solid #293447;border-radius:8px}.lod-svg{display:block;width:100%;min-width:620px;max-width:900px;margin:auto}.lod-focus{margin:12px 0;overflow-wrap:anywhere}.lod-edge-list{list-style:none;padding:0}.lod-edge-list li{display:flex;flex-wrap:wrap;gap:8px;align-items:center;border-top:1px solid #293447;padding:8px 0}.lod-edge-list li .secondary{white-space:normal;text-align:left;overflow-wrap:anywhere;max-width:100%}.lod-page{flex-wrap:wrap;align-items:center}
 
 .retained-view[hidden]{display:none!important}.retained-view{min-width:0}.audit-modes .audit-mode{flex:0 1 auto}@media(max-width:500px){.audit-modes .audit-mode{flex:1 1 auto;padding:9px 8px;font-size:12px}.header-actions{flex-wrap:wrap}}
+
+.web-audit-bottom .usage-summary h3{font-size:13px;margin-top:0}.web-audit-bottom .usage-summary p{overflow-wrap:anywhere}
