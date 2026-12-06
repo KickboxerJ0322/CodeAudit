@@ -62,3 +62,10 @@ def test_both_usage_endpoints_share_one_store_and_validate_target(setup):
     assert client.get("/api/public/usage",params={"url":"https://127.0.0.1/"}).status_code==400
     assert client.get("/api/web/usage",params={"url":"https://unapproved.example.com"}).status_code==400
     assert len(calls)==before
+
+def test_fixed_name_fallback_preserves_subtypes_when_report_omits_reference():
+    rows=project({"site":[{"alerts":[
+        sample("10055",name="CSP: script-src unsafe-inline"),
+        sample("10055",name="CSP: style-src unsafe-inline")]}]})
+    assert {r["alert_ref"] for r in rows}=={"10055-5","10055-6"}
+    assert all(r["alert_ref_source"]=="fixed_name_mapping" for r in rows)

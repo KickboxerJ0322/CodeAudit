@@ -13,7 +13,7 @@ import re
 import signal
 import subprocess
 import tempfile
-from app.zap_guidance import describe
+from app.zap_guidance import describe, REF_BY_NAME
 
 SNAPSHOT = "https://codeaudit-snapshot.invalid/"
 ZAP = "/opt/zap/zap.sh"
@@ -89,13 +89,17 @@ def project(raw):
             risk, confidence = str(item.get("riskcode", "")), str(item.get("confidence", ""))
             if risk not in {"0","1","2","3"} or confidence not in {"0","1","2","3","4"}:
                 continue
+            name = item.get("name",item.get("alert",""))
+            name = name if isinstance(name,str) else ""
+            inferred = ref == plugin and name in REF_BY_NAME and REF_BY_NAME[name].split("-")[0] == plugin
+            if inferred:
+                ref = REF_BY_NAME[name]
             cwe = str(item.get("cweid",""))
-            row = {"plugin_id":plugin,"alert_ref":ref,"risk":int(risk),"confidence":int(confidence),
+            row = {"plugin_id":plugin,"alert_ref":ref,"alert_ref_source":"fixed_name_mapping" if inferred else "zap_report","risk":int(risk),"confidence":int(confidence),
                 "count":min(1000,len(item.get("instances",[]))),
                 "reference":"https://www.zaproxy.org/docs/alerts/"+ref+"/",
                 "cwe": "CWE-"+cwe if re.fullmatch(r"[1-9][0-9]{0,5}",cwe) else None}
-            name = item.get("name",item.get("alert",""))
-            row.update(describe(ref,plugin,name if isinstance(name,str) else "",int(risk),int(confidence)))
+            row.update(describe(ref,plugin,name,int(risk),int(confidence)))
             if ref in alerts:
                 row["count"] = min(1000, row["count"]+alerts[ref]["count"])
                 row["risk"] = max(row["risk"], alerts[ref]["risk"])

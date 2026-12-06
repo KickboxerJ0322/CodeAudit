@@ -57,6 +57,7 @@ CATALOG = {
 # Some older ZAP versions use a different numeric suffix; preserve their actual
 # reference while identifying fixed, known English names without storing raw text.
 BY_NAME = {v[0]:v for v in CATALOG.values()}
+REF_BY_NAME = {v[0]:k for k,v in CATALOG.items()}
 def describe(reference, plugin, name, risk, confidence):
     row = CATALOG.get(reference) or BY_NAME.get(name)
     if row:
