@@ -62,7 +62,7 @@ def test_web_exports_include_japanese_guidance_and_partial_state(public):
         assert text in md
     assert ("PublicAudit" if public else "WebAudit") in md
 
-def test_all_code_downloads_require_token_and_enforce_expiry(settings):
+def test_all_code_downloads_require_token_and_enforce_expiry(settings,monkeypatch):
     class Noop:
         async def submit(self,_): pass
         async def close(self): pass
@@ -81,7 +81,7 @@ def test_all_code_downloads_require_token_and_enforce_expiry(settings):
                 assert r.content.startswith(codecs.BOM_UTF8)
             if format=="ttl":
                 assert "text/turtle" in r.headers["content-type"]
-        store.update(ticket["id"],expires_at=time.time()-1)
+        monkeypatch.setattr("app.store.time.time",lambda:ticket["expires_at"]+1)
         for format in FORMATS:
             assert client.get(endpoint,params={"format":format},headers=headers).status_code==404
 
