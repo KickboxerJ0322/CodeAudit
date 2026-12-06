@@ -123,7 +123,7 @@ def enrich(report, query=query_osv):
     for candidate in candidates[:MAX_PACKAGES]:
         package, version = candidate["package"], candidate["version"]
         row = {"package": package, "version": version, "purl": f"pkg:npm/{package}@{version}",
-               "evidence": "versioned_cdn_reference_unverified", "advisories": [],
+               "evidence": "manual_unverified" if candidate.get("source") == "manual_unverified" else "versioned_cdn_reference_unverified", "advisories": [],
                "queried_at": datetime.now(timezone.utc).isoformat()}
         try:
             advisories, partial = project_response(query(package, version))
@@ -153,7 +153,7 @@ def lod_parts(report, audit_id):
     for i, row in enumerate(report.get("library_lookup", {}).get("packages", [])):
         item = {"@id": f"{audit_id}:library:{i}", "@type": "schema:PropertyValue",
                 "schema:name": row["package"], "schema:propertyID": row["purl"],
-                "schema:value": row["version"], "ca:assertionStatus": "unverified-cdn-reference",
+                "schema:value": row["version"], "ca:assertionStatus": row.get("evidence", "versioned_cdn_reference_unverified"),
                 "ca:lookupState": row["state"], "schema:dateModified": row["queried_at"],
                 "prov:wasDerivedFrom": {"@id": OSV_SOURCE},
                 "ca:advisoryCandidate": [

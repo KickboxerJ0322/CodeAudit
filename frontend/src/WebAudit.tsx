@@ -3,7 +3,6 @@ import ZapImport from './ZapImport';
 import {turtleBlob} from './rdfTurtle';
 import LodGraphView from './LodGraph';
 import {webGraph} from './lodGraph';
-import {buildZapHandoff} from './zapHandoff';
 
 type Challenge = { origin: string; ticket: string; content: string; expires_at: number; verification_url: string };
 type Ticket = { id: string; view_token: string; expires_at: number };
@@ -16,7 +15,7 @@ type RiskLookup = { candidate_count: number; truncated: boolean; incomplete: boo
 type AIReview = { state: string; model: string; candidate_count: number; tokens: number | null; message: string; generated_at: string | null; recommendations: { rank: number; id: string; title: string; guidance: string; kind: string }[] };
 type DefenseRef = {kind: 'check' | 'library' | 'advisory' | 'cve'; id: string};
 type DefenseLookup = {mapping_version: string; ontology_version: string; recommendations: {technique_id: string; name: string; label_ja: string; source_url: string; guidance: string; evidence_count: number; evidence_truncated: boolean; evidence_refs: DefenseRef[]}[]};
-type Report = { defense_lookup?: DefenseLookup; ai_review?: AIReview; risk_lookup?: RiskLookup; library_lookup?: LibraryLookup; checks?: Check[]; ruleset_version?: string; origin: string; audited_at: string; http_status: number; tls_version: string | null; certificate_days_remaining: number | null; scope: string; limitations: string[]; findings: Finding[] };
+type Report = { zap_review?: {state:string; alerts:{plugin_id:string;risk:number;count:number;cwe:string|null;reference:string}[]}; defense_lookup?: DefenseLookup; ai_review?: AIReview; risk_lookup?: RiskLookup; library_lookup?: LibraryLookup; checks?: Check[]; ruleset_version?: string; origin: string; audited_at: string; http_status: number; tls_version: string | null; certificate_days_remaining: number | null; scope: string; limitations: string[]; findings: Finding[] };
 type Audit = { id: string; status: string; message: string; report: Report | null };
 const terminal = ['completed', 'partial', 'failed', 'rejected'];
 
@@ -34,6 +33,8 @@ function save(blob: Blob, name: string) {
 export default function WebAudit({ publicMode = false }: { publicMode?: boolean }) {
   const prefix = publicMode ? "/api/public" : "/api/web";
   const originId = publicMode ? "public-origin" : "web-origin";
+  const [manualLibraries, setManualLibraries] = useState("");
+  const [manualCves, setManualCves] = useState("");
   const [enabled, setEnabled] = useState<boolean>();
   const [pollRetry, setPollRetry] = useState(0);
   const [pollFailed, setPollFailed] = useState(false);
@@ -93,11 +94,32 @@ export default function WebAudit({ publicMode = false }: { publicMode?: boolean 
     } catch (e) { setError(e instanceof Error ? e.message : '確認コードを発行できません。'); }
     finally { setBusy(false); }
   }
+  async function restore(file?: File) {
+    if (!file || publicMode) return;
+    setError(''); setBusy(true);
+    try {
+      if (file.size > 4096) throw Error("再利用ファイルは4KiB以下です");
+      const data = JSON.parse(await file.text());
+      if (typeof data.origin !== 'string' || typeof data.ticket !== 'string') throw Error("再利用ファイルの形式が不正です");
+      const value = await api<Challenge>(prefix + '/challenge/restore', {
+        method:'POST', headers:{'Content-Type':'application/json'},
+        body:JSON.stringify({url:data.origin,ticket:data.ticket,authorized:true})
+      });
+      setChallenge(value); setUrl(value.origin); setConsent(false);
+    } catch (e) { setError(e instanceof Error ? e.message : '再利用コードを読み込めません'); }
+    finally { setBusy(false); }
+  }
   async function start() {
     if (!challenge || !consent || busy || ticket) return;
     setBusy(true); setError('');
     try {
-      const value = await api<Ticket>(prefix + '/audits', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ url: challenge.origin, ticket: challenge.ticket, authorized: consent, scope_version: "https-root-ai-1" }) });
+      const libraries = manualLibraries.trim() ? manualLibraries.trim().split(/[\s,]+/).map(value => {
+        const match = /^(jquery|bootstrap|lodash|moment|axios)@(\d+\.\d+\.\d+)$/.exec(value);
+        if (!match) throw Error("ライブラリは jquery@3.4.1 の形式で指定してください");
+        return {package:match[1],version:match[2]};
+      }) : [];
+      const cves = manualCves.trim() ? manualCves.trim().toUpperCase().split(/[\s,]+/) : [];
+      const value = await api<Ticket>(prefix + '/audits', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ url: challenge.origin, ticket: challenge.ticket, authorized: consent, scope_version: "https-root-web-2", libraries, cves }) });
       setTicket(value); setAudit(undefined); setPollFailed(false);
     } catch (e) { setError(e instanceof Error ? e.message : '検査を開始できません。'); }
     finally { setBusy(false); }
@@ -112,7 +134,6 @@ export default function WebAudit({ publicMode = false }: { publicMode?: boolean 
     } catch { setError('レポートを保存できませんでした。'); }
   }
   const report = audit?.report;
-  const handoff = report && audit && ['completed','partial'].includes(audit.status) ? buildZapHandoff(report) : null;
   return <>
     <section className="input-card">
       {publicMode && <><h2>PUBLIC AUDIT</h2><p className="muted">確認コード不要。公開HTTPSトップページの通常GET 1回から安全設定と既知の脆弱性候補を確認します。下層ページやログイン後は対象外です。</p></>}
@@ -122,14 +143,17 @@ export default function WebAudit({ publicMode = false }: { publicMode?: boolean 
         <div className="input-row"><input id={originId} type="url" value={url} onChange={e => { setUrl(e.target.value); setChallenge(undefined); setConsent(false); setError(''); }} placeholder="https://example.com/" required maxLength={300} disabled={busy}/><button className="primary" disabled={enabled !== true || busy || (publicMode && !consent)}>{publicMode ? "公開情報チェック開始 →" : "確認コードを発行"}</button></div>
         {publicMode && <label className="muted"><input type="checkbox" checked={consent} onChange={e => setConsent(e.target.checked)}/> 公開トップページの通常取得のみで、ログイン・巡回・攻撃的検査はしない範囲を確認しました。ライブラリ名・版はOSVへ、CVE番号はNVD・FIRSTへ、AI有効時は限定観測データのみGeminiへ送信します。サイトの利用条件を尊重して利用します。</label>}
       </form>}
+      {!publicMode && !ticket && <div className="actions"><label className="muted">保存した90日間再利用コードを読み込む<input type="file" accept=".json,application/json" disabled={busy} onChange={e => void restore(e.target.files?.[0])}/></label></div>}
       {!publicMode && !ticket && challenge && <div className="panel">
         <h3>管理権限の確認</h3>
         <p>確認ファイルをダウンロードし、次のURLで公開してください。GitHubに保存するだけでは認証されません。</p>
         <p><code>{challenge.verification_url}</code></p>
         <p><code>{challenge.content}</code></p>
         <div className="actions"><button className="secondary" onClick={() => save(new Blob([challenge.content + '\n'], { type: 'text/plain;charset=utf-8' }), 'codeaudit-verification.txt')}>確認ファイルを保存 ↓</button></div>
-        <p className="muted">有効期限：{new Date(challenge.expires_at * 1000).toLocaleString('ja-JP', { timeZone: 'Asia/Tokyo' })} JST。画面を開いたまま配置してください。</p>
-        <label><input type="checkbox" checked={consent} onChange={e => setConsent(e.target.checked)}/> 管理者から応答ヘッダー・限定HTML静的解析・OSVへのライブラリ名・バージョン、NVD・FIRSTへのCVE番号の照会、および管理者が有効化した場合のGeminiへの限定観測データ送信について明示的な許可を得ています。</label>
+        <div className="actions"><button type="button" className="secondary" onClick={() => save(new Blob([JSON.stringify({origin:challenge.origin,ticket:challenge.ticket,expires_at:challenge.expires_at})], {type:'application/json'}), 'codeaudit-verification-reuse.json')}>90日間再利用コードを保存 ↓</button></div><p className="muted">再利用コードは手元で保管してください。確認ファイルを公開したまま、このファイルを後日読み込んで再検査できます。結果の閲覧期限は別途24時間です。</p>
+        <p className="muted">有効期限：{new Date(challenge.expires_at * 1000).toLocaleString('ja-JP', { timeZone: 'Asia/Tokyo' })} JST。発行から90日間有効です。再利用時も確認ファイルを照合します。</p>
+        <details><summary>ライブラリ・CVEを補足して照会する（任意）</summary><p className="muted">HTMLから版を特定できない場合に使用します。利用者が指定した未検証候補として扱い、サイトに脆弱性があるとは断定しません。</p><label>ライブラリ名@バージョン（最大3件、カンマ区切り）<input value={manualLibraries} maxLength={180} onChange={e => {setManualLibraries(e.target.value);setConsent(false);}} placeholder="jquery@3.4.1"/></label><label>CVE番号（最大10件、カンマ区切り）<input value={manualCves} maxLength={240} onChange={e => {setManualCves(e.target.value);setConsent(false);}} placeholder="CVE-2020-11022"/></label></details>
+        <label><input type="checkbox" checked={consent} onChange={e => setConsent(e.target.checked)}/> 管理者から応答ヘッダー・限定HTML静的解析・OSVへのライブラリ名・バージョン、NVD・FIRSTへのCVE番号の照会、および管理者が有効化した場合のGeminiへの限定観測データ送信について明示的な許可を得ています。取得済み応答のZAPパッシブ解析にも同意します。</label>
         <div className="actions"><button className="primary" disabled={!consent || busy || enabled !== true} onClick={() => void start()}>確認・限定検査開始 →</button></div>
       </div>}
       {ticket && <div role="status"><h3>{audit?.message ?? '検査を受け付けました'}</h3><p className="muted">結果は最大24時間・非公開です。閲覧期限：{new Date(ticket.expires_at * 1000).toLocaleString('ja-JP', {timeZone:'Asia/Tokyo'})} JST。アプリ内の画面移動では保持しますが、ページ再読み込み・終了では閲覧権限を失います。</p></div>}
@@ -141,8 +165,8 @@ export default function WebAudit({ publicMode = false }: { publicMode?: boolean 
       <section className="panel"><h2>{publicMode ? "公開情報チェックレポート" : "Web監査レポート"}</h2><p><code>{report.origin}</code></p><p>HTTP {report.http_status} / {report.tls_version ?? 'TLS未確認'} / 証明書残日数：{report.certificate_days_remaining ?? '未確認'}</p><p className="muted">{report.scope} · {new Date(report.audited_at).toLocaleString('ja-JP', { timeZone: 'Asia/Tokyo' })} JST</p>
         <div className="actions"><button className="secondary" onClick={() => void download('json')}>JSON ↓</button><button className="secondary" onClick={() => void download('jsonld')}>JSON-LD ↓</button><button className="secondary" onClick={() => void download('ttl')}>Turtle (.ttl) ↓</button></div>
       </section>
-      <section className="panel"><h2>ZAP HANDOFF</h2><p>記録済みのCSP・nosniffの2判定だけを架空のHTTP応答（HAR）に再構成します。実際のHTTP記録ではなく、判定の再現教材です。</p><p className="muted">対象URL、元のヘッダー値、Cookie、HTML、認証情報、監査IDは含みません。その他の項目は架空の固定値です。別途ネットワークを遮断したZAPでのみ利用してください。CodeAuditからZAPを実行・送信することはありません。新しい脆弱性の検出や独立した再検査ではありません。</p>{!handoff && <p>対応する確定済み2項目の判定がないため出力できません。</p>}<button type="button" className="secondary" disabled={!handoff} onClick={()=>{if(handoff)save(new Blob([JSON.stringify(handoff,null,2)],{type:'application/json'}),'codeaudit-zap-reconstruction.har');}}>架空HARを保存 ↓（非公開用）</button></section>
       <LodGraphView graph={webGraph(report)}/>
+      {report.zap_review && <section className="panel"><h2>ZAPパッシブ解析</h2><p className="muted">取得済みのトップページ応答のみを追加通信なしで解析します。検出は確認候補であり、攻撃の成立を証明しません。</p><p>実行状態：{report.zap_review.state === 'completed' ? '完了' : report.zap_review.state === 'error' ? '未完了' : '対象外'}</p>{report.zap_review.alerts.map(a => <p key={a.plugin_id}><a href={a.reference} target="_blank" rel="noopener noreferrer">ZAP {a.plugin_id}</a> · リスク区分 {a.risk} · {a.count}件 {a.cwe}</p>)}</section>}
       <WebCheckResults checks={report.checks} version={report.ruleset_version}/>
       <LibraryResults lookup={report.library_lookup}/>
       <RiskResults lookup={report.risk_lookup}/>
@@ -154,7 +178,7 @@ export default function WebAudit({ publicMode = false }: { publicMode?: boolean 
         <h3>検査の限界</h3><ul>{report.limitations.map(v => <li key={v}>{v}</li>)}</ul>
       </section>
     </>}
-    <section className="bottom-grid"><article className="panel"><h2>検査範囲</h2><p>HTTPS証明書・TLS、HSTS、CSP、フレーム制御、nosniff、Cookie属性、限定HTML静的解析。対象ホストごと1日3回、サービス全体1日10回、同時1件。PublicAuditとWebAuditで上限を共有します。</p></article><article className="panel"><h2>LODとの関連付け</h2><p>設定上の指摘をCWEへの参照とともに出力します。CWEは参考分類であり、CVEや悪用可能性を証明するものではありません。</p><p className="muted">ZAPレポートの読み込みに対応。限定HTML解析・OSV・NVD・EPSS・KEV掲載情報（NVD経由）に対応。Geminiによる改善候補の優先順位提案（管理者設定が必要）に対応。MITRE D3FENDの防御技術への参考関連付けに対応。自動ZAP検査・外部ページ巡回は未実装です。</p></article></section>
+    <section className="bottom-grid"><article className="panel"><h2>検査範囲</h2><p>HTTPS証明書・TLS、HSTS、CSP、フレーム制御、nosniff、Cookie属性、限定HTML静的解析。対象ホストごと1日3回、サービス全体1日10回、同時1件。PublicAuditとWebAuditで上限を共有します。</p></article><article className="panel"><h2>LODとの関連付け</h2><p>設定上の指摘をCWEへの参照とともに出力します。CWEは参考分類であり、CVEや悪用可能性を証明するものではありません。</p><p className="muted">ZAPレポートの読み込みに対応。限定HTML解析・OSV・NVD・EPSS・KEV掲載情報（NVD経由）に対応。Geminiによる改善候補の優先順位提案（管理者設定が必要）に対応。MITRE D3FENDの防御技術への参考関連付けに対応。WebAuditでは取得済み応答のZAPパッシブ解析を実行します。外部ページ巡回・ログイン・能動的な攻撃検査は行いません。</p></article></section>
     {!publicMode && <ZapImport />}
   </>;
 }
@@ -164,10 +188,10 @@ export function WebAuditInfo() {
   return <section className="panel web-audit-info">
     <div className="eyebrow">WEB AUDIT · LIMITED HTTPS CHECK</div>
     <h2>Webサイトの安全設定を確認</h2>
-    <p>管理者が事前登録し、確認ファイルを配置できるHTTPSサイトのみ対象です。確認ファイルとトップページの通常のGET通信（最大2回）だけを使用します。ログイン、巡回、フォーム送信、攻撃的な検査は行いません。トップページのHTMLは最大256KiBを静的解析し、本文・参照URL・スクリプトは保存しません。対応CDNのライブラリ名と明示バージョンのみ最大3件をOSV公開APIへ送信します。一致したCVE番号のみ最大10件をNVD・FIRST EPSSへ各1回の一括照会で送信します。サイトURLは送信しません。Geminiを有効にした場合は、固定の検査項目ID・判定・CVE等の識別子・公開リスク値のみを送信します。AIは既存候補の優先順位を選び、改善方法はCodeAuditの固定文から表示します。</p>
+    <p>管理者が事前登録し、確認ファイルを配置できるHTTPSサイトのみ対象です。確認コードは90日間有効で、保存した再利用ファイルを読み込めます。取得済み応答をZAPでパッシブ解析します。確認ファイルとトップページの通常のGET通信（最大2回）だけを使用します。ログイン、巡回、フォーム送信、攻撃的な検査は行いません。トップページのHTMLは最大256KiBを静的解析し、本文・参照URL・スクリプトは保存しません。対応CDNのライブラリ名と明示バージョンのみ最大3件をOSV公開APIへ送信します。一致したCVE番号のみ最大10件をNVD・FIRST EPSSへ各1回の一括照会で送信します。サイトURLは送信しません。Geminiを有効にした場合は、固定の検査項目ID・判定・CVE等の識別子・公開リスク値のみを送信します。AIは既存候補の優先順位を選び、改善方法はCodeAuditの固定文から表示します。</p>
     <p>対象サイトの管理者から検査範囲について明示的な許可を得てください。管理権限の確認は法的・契約上の許可を保証しません。</p>
-    <p className="muted">結果は非公開・最大24時間です。必要な結果はJSON、JSON-LDまたはTurtleで保存してください。TurtleはJSON-LDと同じRDF関係をブラウザ内で変換する非公開出力です。履歴への再取込にはJSON/JSON-LDを使用してください。</p>
-    <p>ZAP HANDOFFは記録済みCSP・nosniffの2判定を架空HARへ再構成する機能です。元の通信の復元・独立再検査ではなく、本番のZAP自動実行は行いません。</p>
+    <p className="muted">結果は非公開・最大24時間です。必要な結果はJSON、JSON-LDまたはTurtleで保存してください。TurtleはJSON-LDと同じRDF関係をブラウザ内で変換する非公開出力です。</p>
+    <p>ZAP HANDOFFは記録済みCSP・nosniffの2判定を架空HARへ再構成する機能です。元の通信の復元・独立再検査ではなく、追加の対象通信やZAPによる攻撃的検査は行いません。</p>
     <p>ZAP IMPORTは別途取得したTraditional JSONをブラウザ内で処理する機能です。自動検査や対象への接続は行いません。対応するパッシブ検査ルールだけを公式CWE対応表に接続し、未検証の取込結果として出力します。</p>
   </section>;
 }

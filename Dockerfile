@@ -46,6 +46,12 @@ FROM local AS worker
 HEALTHCHECK NONE
 CMD ["python", "-m", "app.worker"]
 
+FROM ghcr.io/zaproxy/zaproxy@sha256:9624669db72f54d86c4b46a7064518bd9bf79d8c61a4c31befa9923489f328af AS zap-dist
 FROM api AS web-worker
+USER root
+RUN apt-get update && apt-get install -y --no-install-recommends openjdk-17-jre-headless libseccomp2 && rm -rf /var/lib/apt/lists/*
+COPY --from=zap-dist /zap /opt/zap
+RUN chmod -R a+rX /opt/zap
+USER 10001
 HEALTHCHECK NONE
 CMD ["python", "-m", "app.web_worker"]

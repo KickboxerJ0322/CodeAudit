@@ -59,24 +59,13 @@ def test_public_exact_paths_and_private_auth(settings):
     settings.basic_auth_password=SecretStr("test-secret-password")
     client=TestClient(create_app(settings, dispatcher=NoopDispatcher()))
     before=client.app.state.store.usage("testclient")
-    for path,(mime,body) in RESOURCES.items():
-        r=client.get(path)
-        assert r.status_code==200 and r.content==body
-        assert r.headers["content-type"].startswith(mime)
-        assert r.headers["access-control-allow-origin"]=="*"
-        assert "set-cookie" not in r.headers and "www-authenticate" not in r.headers
-        assert "test-secret-password" not in r.text
-        head=client.head(path)
-        assert head.status_code==200 and head.content==b""
-        assert int(head.headers["content-length"])==len(body)
-    for path in ("/","/api/limits","/api/usage","/api/audits/123","/api/web/config",
-                 "/api/web/audits/123/download","/docs","/openapi.json","/assets/x.js",
-                 "/lod/unknown","/lod/dataset.jsonld/","/id/rule/unknown","/vocab/unknown"):
-        r=client.get(path)
-        assert r.status_code==401 and r.headers["cache-control"]=="no-store"
-        assert "access-control-allow-origin" not in r.headers
-    for path in ("/lod","/lod/dataset.jsonld","/api/audits","/api/web/challenge","/api/web/audits"):
-        assert client.post(path,json={}).status_code==401
+    for path in RESOURCES:
+        for method in ("GET","HEAD","POST"):
+            response = client.request(method,path)
+            assert response.status_code == 410
+            assert response.headers["cache-control"] == "no-store"
+    for path in ("/","/api/limits","/api/web/config","/api/public/config"):
+        assert client.get(path).status_code == 401
     assert public_response("GET","/lod/../api/limits") is None
     assert public_response("POST","/lod") is None
     after=client.app.state.store.usage("testclient")

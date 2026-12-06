@@ -25,6 +25,8 @@ steps:
     args: ['build', '--target', 'web-worker', '-t', '${_REGION}-docker.pkg.dev/$PROJECT_ID/codeaudit/web-worker:${_COMMIT_SHA}', '.']
   - name: gcr.io/cloud-builders/docker
     args: ['run', '--rm', '--entrypoint', 'semgrep', '${_REGION}-docker.pkg.dev/$PROJECT_ID/codeaudit/worker:${_COMMIT_SHA}', 'scan', '--validate', '--config', '/app/backend/app/rules/security.yml', '--metrics', 'off', '--disable-version-check']
+  - name: gcr.io/cloud-builders/docker
+    args: ['run', '--rm', '--network', 'none', '--memory', '2g', '--entrypoint', 'python', '${_REGION}-docker.pkg.dev/$PROJECT_ID/codeaudit/web-worker:${_COMMIT_SHA}', '-m', 'scripts.zap_runtime_check']
 images:
   - '${_REGION}-docker.pkg.dev/$PROJECT_ID/codeaudit/web-worker:${_COMMIT_SHA}'
   - '${_REGION}-docker.pkg.dev/$PROJECT_ID/codeaudit/api:${_COMMIT_SHA}'

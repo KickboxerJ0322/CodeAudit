@@ -39,3 +39,7 @@ jobs:
           python -m pytest -q tests/test_public_lod_rdf.py
       - run: docker build --target local -t codeaudit-ci .
       - run: docker run --rm --entrypoint semgrep codeaudit-ci scan --validate --config /app/backend/app/rules/security.yml --metrics off --disable-version-check
+      - name: Build WebAudit v2 with pinned offline ZAP
+        run: docker build --target web-worker -t codeaudit-web-ci .
+      - name: Verify real ZAP and kernel network denial
+        run: docker run --rm --network none --memory 2g --entrypoint python codeaudit-web-ci -m scripts.zap_runtime_check

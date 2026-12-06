@@ -8,12 +8,12 @@ test('ホームでAPI接続状況とサンプルを明示する', () => {
   expect(html).toContain('INFO');
   expect(html).toContain('CodeAudit+ ホーム');
   expect(html).toContain('Code<span>Audit+</span>');
-  expect(html).toContain('SECURITY AUDIT · v1.0');
+  expect(html).toContain('SECURITY AUDIT · v2.0');
   expect(html).not.toContain('SECURITY AUDIT · v0.2');
   expect(html).toContain('audit-modes');
   expect(html).toContain('CODE AUDIT');
   expect(html).toContain('WEB AUDIT');
-  expect(html).toContain('AUDIT HISTORY');
+  expect(html).not.toContain('AUDIT HISTORY');
   expect(html).not.toContain('Basic認証が必要');
   expect(html).not.toContain('ログイン不要');
   expect(html).not.toContain('検査対象のWebサイトURL');

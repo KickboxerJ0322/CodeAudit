@@ -80,7 +80,7 @@ def analyze_html(body, host):
             "library_candidates_truncated": parser.library_candidates_truncated}
 
 
-def read_html(response, host):
+def read_html(response, host, capture=False):
     if response.status != 200:
         return {"state": "not_tested", "evidence": "HTTP 200以外は本文未検査"}
     ctype = response.getheader("Content-Type", "")
@@ -99,7 +99,10 @@ def read_html(response, host):
         body = response.read(MAX_HTML_BYTES + 1)
         if length is not None and len(body) != int(length):
             return {"state": "error", "evidence": "HTMLの受信が不完全"}
-        return analyze_html(body, host)
+        summary = analyze_html(body, host)
+        if capture and summary["state"] == "pass":
+            summary["_zap_body"] = body.decode("utf-8-sig")
+        return summary
     except (OSError, EOFError, ValueError, __import__("http.client", fromlist=["HTTPException"]).HTTPException):
         return {"state": "error", "evidence": "HTML受信に失敗（再試行なし）"}
 

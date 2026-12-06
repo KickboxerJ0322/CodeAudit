@@ -19,8 +19,8 @@ from app.web_defense import attach_defense, defense_lod_parts
 
 VERIFY_PATH = "/.well-known/codeaudit-verification.txt"
 HOST_PATTERN = re.compile(r"(?=.{1,253}$)(?:[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?\.)+[a-z](?:[a-z0-9-]{0,61}[a-z0-9])?")
-MAX_CHALLENGE_AGE = 86400
-SCOPE_VERSION = "https-root-ai-1"
+MAX_CHALLENGE_AGE = 90 * 86400
+SCOPE_VERSION = "https-root-web-2"
 
 
 class WebAuditError(Exception):
@@ -59,7 +59,7 @@ def web_settings(settings):
         raise WebAuditError("Web監査の署名鍵が未設定です")
     return settings.model_copy(update={
         "firestore_database": settings.web_audit_database, "job_name": settings.web_audit_job_name,
-        "daily_limit": 3, "temporary_daily_limit": 3, "concurrency": 1, "timeout_seconds": 60,
+        "daily_limit": 3, "temporary_daily_limit": 3, "concurrency": 1, "timeout_seconds": 150,
         "ai_enabled": False, "retention_hours": min(24, settings.retention_hours),
     })
 
@@ -145,7 +145,7 @@ def fetch_https(origin, path, verification=False):
                 raise WebAuditError("確認ファイルの容量が大きすぎます")
             return body
         # No HTML body, cookie values, tokens or arbitrary response headers persisted.
-        return response.status, response.getheaders(), tls, cert.get("notAfter"), read_html(response, host)
+        return response.status, response.getheaders(), tls, cert.get("notAfter"), read_html(response, host, capture=True)
     finally:
         conn.close()
 
@@ -261,13 +261,23 @@ def evaluate(status, headers, tls, not_after, html=None):
     return result
 
 
-def inspect(origin, expected, fetcher=fetch_https, pause=time.sleep, query=query_osv, risk_query=query_public):
+def inspect(origin, expected, fetcher=fetch_https, pause=time.sleep, query=query_osv, risk_query=query_public, zap_runner=None, libraries=None, cves=None):
     body = fetcher(origin, VERIFY_PATH, verification=True)
     if not hmac.compare_digest(body.rstrip(b"\r\n"), expected.encode("ascii")):
         raise WebAuditError("確認ファイルの内容が一致しません")
     pause(1)
-    result = evaluate(*fetcher(origin, "/"))
+    response = fetcher(origin, "/")
+    result = evaluate(*response)
     result["checks"].insert(0, observation("verification", "pass", "指定確認ファイルの一致を確認"))
+    result["manual_cves"] = list(cves or [])
+    for candidate in libraries or []:
+        result["library_candidates"].insert(0, {**candidate, "source":"manual_unverified"})
+    if len(result["library_candidates"]) > 3:
+        result["library_candidates_truncated"] = True
+    if zap_runner:
+        zap_runner(result, response)
+    if len(response) > 4:
+        response[4].pop("_zap_body", None)
     enrich(result, query=query)
     enrich_risk(result, query=risk_query)
     return attach_defense(result)
@@ -276,7 +286,10 @@ def inspect(origin, expected, fetcher=fetch_https, pause=time.sleep, query=query
 def inspect_public(origin, fetcher=fetch_https, query=query_osv, risk_query=query_public):
     # Same pinned public IPv4 transport and strict origin policy, one GET only.
     origin = canonical_origin(origin)
-    result = evaluate(*fetcher(origin, "/"))
+    response = fetcher(origin, "/")
+    result = evaluate(*response)
+    if len(response) > 4:
+        response[4].pop("_zap_body", None)
     result["audit_kind"] = "public"
     result["scope"] = "PublicAudit: 公開HTTPSトップページへの通常GET 1回・限定HTML静的解析"
     result["checks"].insert(0, observation("verification", "not_applicable",
@@ -314,4 +327,11 @@ def as_jsonld(report):
     document["schema:hasPart"].extend(risk_lod_parts(report, audit_id))
     document["schema:hasPart"].extend(ai_lod_parts(report, audit_id))
     document["schema:hasPart"].extend(defense_lod_parts(report, audit_id))
+    for item in report.get("zap_review", {}).get("alerts", []):
+        document["schema:hasPart"].append({"@id":audit_id+":zap:"+item["plugin_id"],
+            "@type":"schema:Observation","schema:name":"ZAP passive "+item["plugin_id"],
+            "schema:value":item["count"],"dct:references":{"@id":item["reference"]}})
+    for cve in report.get("manual_cves", []):
+        document["schema:hasPart"].append({"@type":"schema:PropertyValue",
+            "schema:name":"利用者が指定した未検証CVE候補","dct:references":{"@id":"https://www.cve.org/CVERecord?id="+cve}})
     return document

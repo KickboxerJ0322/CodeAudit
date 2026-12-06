@@ -79,7 +79,7 @@ def prepare(project, region, sha, service_yaml, command=subprocess.run):
         first_job = read_config(describe("jobs", "codeaudit-web-worker"), job=True)
         image = f"{region}-docker.pkg.dev/{project}/codeaudit/web-worker:{sha}"
         stage = "update-web-job-image"
-        call(["jobs", "update", "codeaudit-web-worker", "--image", image])
+        call(["jobs", "update", "codeaudit-web-worker", "--image", image, "--memory", "2Gi", "--task-timeout", "180s"])
         stage = "recheck-service"
         latest_service = read_config(describe("services", "codeaudit"))
         stage = "recheck-web-job"

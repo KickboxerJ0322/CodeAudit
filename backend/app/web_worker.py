@@ -7,6 +7,7 @@ from app.config import Settings
 from app.store import make_store
 from app.web_audit import allowed_origin, inspect, read_challenge, web_settings, canonical_origin, inspect_public
 from app.web_gemini import review
+from app.web_zap import passive
 
 
 def run(audit_id, db, settings, inspector=inspect, reviewer=review, public_inspector=inspect_public):
@@ -23,12 +24,18 @@ def run(audit_id, db, settings, inspector=inspect, reviewer=review, public_inspe
         signed = row["web_challenge"].removeprefix("public:") if public else row["web_challenge"]
         expected = read_challenge(signed, origin, settings.identity_salt.get_secret_value())
         db.update(audit_id, message="公開トップページを限定確認しています" if public else "確認ファイルを照合し、許可範囲のみ検査しています")
-        report = public_inspector(origin) if public else inspector(origin, expected)
+        if public:
+            report = public_inspector(origin)
+        elif inspector is inspect:
+            report = inspector(origin, expected, zap_runner=passive,
+                libraries=row.get("manual_libraries", []), cves=row.get("manual_cves", []))
+        else:
+            report = inspector(origin, expected)
         if settings.web_audit_ai_enabled:
             db.update(audit_id, message="公開データと観測結果から改善候補の優先順位を分析しています")
         reviewer(report, settings, row["deadline"])
         report.update(audit_id=audit_id, origin=origin, audited_at=datetime.now(timezone.utc).isoformat())
-        status = "completed" if 200 <= report["http_status"] < 300 and report.get("html_state") in {"pass", "not_applicable"} and not report.get("library_lookup", {}).get("incomplete") and not report.get("risk_lookup", {}).get("incomplete") and report.get("ai_review", {}).get("state") != "error" else "partial"
+        status = "completed" if report.get("zap_review", {}).get("state") != "error" and 200 <= report["http_status"] < 300 and report.get("html_state") in {"pass", "not_applicable"} and not report.get("library_lookup", {}).get("incomplete") and not report.get("risk_lookup", {}).get("incomplete") and report.get("ai_review", {}).get("state") != "error" else "partial"
         report["audit_status"] = status
         db.update(audit_id, status=status, report=report,
                   steps={"verification": "not_applicable" if public else "completed", "http": status, "report": "completed"},

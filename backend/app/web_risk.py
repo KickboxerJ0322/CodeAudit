@@ -154,6 +154,7 @@ def parse_epss(raw, ids):
 def enrich_risk(report, query=query_public):
     ids = sorted({c for row in report.get("library_lookup", {}).get("packages", [])
                   for a in row["advisories"] for c in a["cves"] if CVE.fullmatch(c)})
+    ids = sorted(set(ids) | {c for c in report.get("manual_cves", []) if CVE.fullmatch(c)})
     selected = ids[:MAX_CVES]
     truncated = len(ids) > len(selected)
     results, sources = {}, {}

@@ -7,6 +7,7 @@ from fastapi.responses import Response
 from pydantic import BaseModel, ConfigDict, Field
 
 from app.runner import CloudDispatcher
+from typing import Literal
 from app.store import AdmissionError, TERMINAL, authorize, make_store
 from app.web_audit import (WebAuditError, VERIFY_PATH, allowed_origin, as_jsonld,
                            issue_challenge, read_challenge, web_settings, SCOPE_VERSION, canonical_origin)
@@ -17,8 +18,16 @@ class ChallengeRequest(BaseModel):
     url: str = Field(max_length=300)
 
 
+class LibraryInput(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+    package: Literal["jquery", "bootstrap", "lodash", "moment", "axios"]
+    version: str = Field(pattern=r"^(?:0|[1-9][0-9]{0,5})\.(?:0|[1-9][0-9]{0,5})\.(?:0|[1-9][0-9]{0,5})$")
+
+
 class StartRequest(ChallengeRequest):
     ticket: str = Field(default="", max_length=1500)
+    libraries: list[LibraryInput] = Field(default_factory=list, max_length=3)
+    cves: list[str] = Field(default_factory=list, max_length=10)
     authorized: bool
     scope_version: str | None = Field(default=None, max_length=50)
 
@@ -65,12 +74,28 @@ def mount_web_audit(app, settings, public=False):
     if not public:
         app.post(prefix + "/challenge")(challenge)
 
+        @app.post(prefix + "/challenge/restore")
+        def restore(payload: StartRequest):
+            configured()
+            origin = target(payload.url)
+            try:
+                content = read_challenge(payload.ticket, origin, settings.identity_salt.get_secret_value())
+                encoded = payload.ticket.split(".")[0]
+                data = json.loads(__import__("base64").urlsafe_b64decode(encoded+"="*(-len(encoded)%4)))
+            except (WebAuditError, ValueError):
+                raise HTTPException(400, "再利用コードが無効・期限切れ、または検査範囲が変更されています") from None
+            return {"origin":origin,"ticket":payload.ticket,"content":content,
+                    "expires_at":data["expires"],"verification_url":origin+VERIFY_PATH}
+
     @app.post(prefix + "/audits", status_code=202)
     async def start(payload: StartRequest):
         s = configured()
         origin = target(payload.url)
         if not payload.authorized or payload.scope_version != scope_version:
             raise HTTPException(400, "公開情報チェックの範囲への同意が必要です" if public else "検査対象の管理者からの明示的な許可と最新画面での検査範囲への同意が必要です")
+        if (public and (payload.libraries or payload.cves)) or any(
+                not __import__("re").fullmatch(r"CVE-[0-9]{4}-[0-9]{4,12}", c) for c in payload.cves):
+            raise HTTPException(400, "ライブラリ・CVE候補の指定が不正です")
         internal_ticket = payload.ticket
         if public:
             # Signed queue envelope, never an ownership verification request.
@@ -87,6 +112,8 @@ def mount_web_audit(app, settings, public=False):
         except AdmissionError as e:
             raise HTTPException(e.status, e.message) from None
         try:
+            if not public:
+                db.update(row["id"], manual_libraries=[x.model_dump() for x in payload.libraries], manual_cves=sorted(set(payload.cves)))
             await CloudDispatcher(s).submit(row["id"])
         except Exception:
             db.update(row["id"], status="failed", message="Web監査ジョブを起動できませんでした")
