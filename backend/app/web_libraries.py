@@ -153,7 +153,7 @@ def lod_parts(report, audit_id):
     for i, row in enumerate(report.get("library_lookup", {}).get("packages", [])):
         item = {"@id": f"{audit_id}:library:{i}", "@type": "schema:PropertyValue",
                 "schema:name": row["package"], "schema:propertyID": row["purl"],
-                "schema:value": row["version"], "ca:assertionStatus": row.get("evidence", "versioned_cdn_reference_unverified"),
+                "schema:value": row["version"], "ca:assertionStatus": "manual-unverified" if row.get("evidence") == "manual_unverified" else "unverified-cdn-reference",
                 "ca:lookupState": row["state"], "schema:dateModified": row["queried_at"],
                 "prov:wasDerivedFrom": {"@id": OSV_SOURCE},
                 "ca:advisoryCandidate": [

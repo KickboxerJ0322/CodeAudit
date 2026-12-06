@@ -34,7 +34,7 @@ class Settings(BaseSettings):
     job_name: str = "codeaudit-worker"
     public_audit_enabled: bool = True
     web_audit_enabled: bool = False
-    web_audit_ai_enabled: bool = True
+    web_audit_ai_enabled: bool = False
     web_audit_allowed_hosts: str = ""
     web_audit_database: str = "codeaudit-web"
     web_audit_job_name: str = "codeaudit-web-worker"
