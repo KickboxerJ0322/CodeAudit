@@ -1,6 +1,6 @@
 import { expect, test } from 'vitest';
 import { renderToStaticMarkup } from 'react-dom/server';
-import App from './App';
+import App, { AuditModesInfo } from './App';
 import WebAudit, { WebAuditInfo } from './WebAudit';
 
 test('ホームでAPI接続状況とサンプルを明示する', () => {
@@ -38,4 +38,11 @@ test('WebAuditの概要はINFOへ移動し、検査画面の入力と安全上�
   expect(info).toContain('最大2回');
   expect(info).toContain('攻撃的な検査は行いません');
   expect(info).toContain('非公開・最大24時間');
+});
+
+test('INFO explains the three modes and reusable verification', () => {
+  const html=renderToStaticMarkup(<AuditModesInfo />);
+  for (const label of ['CODE AUDIT','PUBLIC AUDIT','WEB AUDIT','90日間','ZAPパッシブ解析']) expect(html).toContain(label);
+  const web=renderToStaticMarkup(<WebAudit />);
+  expect(web).toContain('90日間再利用コードを読み込む');
 });

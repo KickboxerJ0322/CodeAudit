@@ -270,8 +270,8 @@ def inspect(origin, expected, fetcher=fetch_https, pause=time.sleep, query=query
     result = evaluate(*response)
     result["checks"].insert(0, observation("verification", "pass", "指定確認ファイルの一致を確認"))
     result["manual_cves"] = list(cves or [])
-    for candidate in libraries or []:
-        result["library_candidates"].insert(0, {**candidate, "source":"manual_unverified"})
+    candidates = [{**c, "source":"manual_unverified"} for c in libraries or []] + result["library_candidates"]
+    result["library_candidates"] = list({(c["package"],c["version"]):c for c in reversed(candidates)}.values())[::-1]
     if len(result["library_candidates"]) > 3:
         result["library_candidates_truncated"] = True
     if zap_runner:

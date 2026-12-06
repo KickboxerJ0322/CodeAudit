@@ -8,7 +8,7 @@ type Challenge = { origin: string; ticket: string; content: string; expires_at: 
 type Ticket = { id: string; view_token: string; expires_at: number };
 type Finding = { rule_id: string; title: string; evidence: string; remediation: string; cwe: string; cwe_url: string };
 type Check = { rule_id: string; name: string; state: 'pass' | 'review' | 'not_applicable' | 'not_tested' | 'error'; evidence: string; cwe?: string; cwe_url?: string; reference_url?: string };
-type LibraryRow = { package: string; version: string; purl: string; state: string; queried_at: string; advisories: { id: string; cves: string[] }[] };
+type LibraryRow = { evidence?: string; package: string; version: string; purl: string; state: string; queried_at: string; advisories: { id: string; cves: string[] }[] };
 type LibraryLookup = { packages: LibraryRow[]; incomplete: boolean; truncated: boolean };
 type RiskRow = { cve: string; nvd: { state: string; cvss: { version: string; score: number; severity: string | null; source: string | null; type: string | null } | null; kev_state: string; kev_date_added: string | null; cwes: string[] }; epss: { state: string; score: number | null; percentile: number | null; date: string | null } };
 type RiskLookup = { candidate_count: number; truncated: boolean; incomplete: boolean; records: RiskRow[]; sources: Record<string, { state: string; queried_at: string; source: string }> };
@@ -191,7 +191,6 @@ export function WebAuditInfo() {
     <p>管理者が事前登録し、確認ファイルを配置できるHTTPSサイトのみ対象です。確認コードは90日間有効で、保存した再利用ファイルを読み込めます。取得済み応答をZAPでパッシブ解析します。確認ファイルとトップページの通常のGET通信（最大2回）だけを使用します。ログイン、巡回、フォーム送信、攻撃的な検査は行いません。トップページのHTMLは最大256KiBを静的解析し、本文・参照URL・スクリプトは保存しません。対応CDNのライブラリ名と明示バージョンのみ最大3件をOSV公開APIへ送信します。一致したCVE番号のみ最大10件をNVD・FIRST EPSSへ各1回の一括照会で送信します。サイトURLは送信しません。Geminiを有効にした場合は、固定の検査項目ID・判定・CVE等の識別子・公開リスク値のみを送信します。AIは既存候補の優先順位を選び、改善方法はCodeAuditの固定文から表示します。</p>
     <p>対象サイトの管理者から検査範囲について明示的な許可を得てください。管理権限の確認は法的・契約上の許可を保証しません。</p>
     <p className="muted">結果は非公開・最大24時間です。必要な結果はJSON、JSON-LDまたはTurtleで保存してください。TurtleはJSON-LDと同じRDF関係をブラウザ内で変換する非公開出力です。</p>
-    <p>ZAP HANDOFFは記録済みCSP・nosniffの2判定を架空HARへ再構成する機能です。元の通信の復元・独立再検査ではなく、追加の対象通信やZAPによる攻撃的検査は行いません。</p>
     <p>ZAP IMPORTは別途取得したTraditional JSONをブラウザ内で処理する機能です。自動検査や対象への接続は行いません。対応するパッシブ検査ルールだけを公式CWE対応表に接続し、未検証の取込結果として出力します。</p>
   </section>;
 }
@@ -213,14 +212,14 @@ export function WebCheckResults({ checks, version }: { checks?: Check[]; version
 const libraryStates: Record<string, string> = {match: '一致候補あり', no_match: '一致なし', partial: '一部未照合', error: '照会失敗'};
 export function LibraryResults({lookup}: {lookup?: LibraryLookup}) {
   return <section className="panel"><h2>JavaScriptライブラリ・公開脆弱性情報</h2>
-    <p className="muted">CDNの参照文字列から推定した候補です。ファイルの実体・実行・影響・悪用可能性は確認していません。OSV照会は最大3件。<a href="https://osv.dev/" target="_blank" rel="noopener noreferrer">OSV</a></p>
+    <p className="muted">CDN参照から推定した候補、または利用者が補足した未検証候補です。ファイルの実体・実行・影響・悪用可能性は確認していません。OSV照会は最大3件。<a href="https://osv.dev/" target="_blank" rel="noopener noreferrer">OSV</a></p>
     {!lookup ? <p>旧版の結果：照合未記録</p> : <>
       {lookup.incomplete && <p role="status">一部未照合です。安全性を判断できません。</p>}
       {lookup.truncated && <p>候補数が上限を超えました。</p>}
       {!lookup.packages.length && <p>対応する明示的なバージョン参照がありません。ライブラリが存在しないという意味ではありません。</p>}
       {lookup.packages.map(row => <article className="panel" key={row.purl}>
         <h3>{row.package} {row.version}</h3><p><code>{row.purl}</code></p>
-        <p>{libraryStates[row.state] ?? '未記録'} ／ 参照情報・未検証</p>
+        <p>{libraryStates[row.state] ?? '未記録'} ／ {row.evidence === 'manual_unverified' ? '利用者指定・未検証' : 'CDN参照情報・未検証'}</p>
         {row.advisories.map(a => <div key={a.id} className="web-check-row"><div>
           <a href={'https://osv.dev/vulnerability/' + a.id} target="_blank" rel="noopener noreferrer">{a.id}</a>
           {a.cves.map(c => <p key={c}><a href={'https://www.cve.org/CVERecord?id=' + c} target="_blank" rel="noopener noreferrer">{c}</a> · <a href={'https://nvd.nist.gov/vuln/detail/' + c} target="_blank" rel="noopener noreferrer">NVD</a></p>)}

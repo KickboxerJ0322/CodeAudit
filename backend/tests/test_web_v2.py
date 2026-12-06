@@ -64,3 +64,16 @@ def test_response_body_is_not_retained_in_report():
     result=inspect("https://example.com","expected",fetcher=fetcher,pause=lambda _:None,
                    zap_runner=lambda report,response:None)
     assert "_zap_body" not in html and "SECRET" not in json.dumps(result)
+
+def test_manual_and_detected_libraries_are_deduplicated():
+    html=analyze_html(b'<script src="https://code.jquery.com/jquery-3.4.1.min.js"></script>',"example.com")
+    def fetcher(origin,path,verification=False):
+        return b"expected" if verification else (200,[],"TLSv1.3",None,html)
+    queried=[]
+    def query(package,version):
+        queried.append((package,version))
+        return {"vulns":[]}
+    result=inspect("https://example.com","expected",fetcher=fetcher,pause=lambda _:None,
+        libraries=[{"package":"jquery","version":"3.4.1"}],query=query)
+    assert queried==[("jquery","3.4.1")]
+    assert result["library_lookup"]["packages"][0]["evidence"]=="manual_unverified"
