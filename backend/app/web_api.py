@@ -64,6 +64,12 @@ def mount_web_audit(app, settings, public=False):
                 "max_requests": 1 if public else 2, "daily_per_host": 3, "daily_global": 10,
                 "scope": "公開HTTPSトップページの通常GET 1回（確認コード不要）" if public else "管理者登録済みHTTPSホストの確認ファイルとトップページのみ（限定HTML解析・OSV・NVD・EPSS照合・設定時のAI優先順位提案）", "scope_version": scope_version}
 
+    @app.get(prefix + "/usage")
+    def usage(url: str | None = Query(default=None, max_length=300)):
+        origin = target(url) if url else None
+        result = store().web_usage(origin)
+        return {**result,"target":origin}
+
     def challenge(payload: ChallengeRequest):
         configured()
         origin = target(payload.url)

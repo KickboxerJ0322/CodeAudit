@@ -13,6 +13,7 @@ import re
 import signal
 import subprocess
 import tempfile
+from app.zap_guidance import describe
 
 SNAPSHOT = "https://codeaudit-snapshot.invalid/"
 ZAP = "/opt/zap/zap.sh"
@@ -82,14 +83,24 @@ def project(raw):
             plugin = str(item.get("pluginid", ""))
             if not re.fullmatch(r"[0-9]{1,8}", plugin):
                 continue
+            ref = str(item.get("alertRef", item.get("alertref", plugin)))
+            if not re.fullmatch(re.escape(plugin)+r"(?:-[0-9]{1,4})?", ref):
+                ref = plugin
             risk, confidence = str(item.get("riskcode", "")), str(item.get("confidence", ""))
             if risk not in {"0","1","2","3"} or confidence not in {"0","1","2","3","4"}:
                 continue
             cwe = str(item.get("cweid",""))
-            alerts[plugin] = {"plugin_id":plugin,"risk":int(risk),"confidence":int(confidence),
+            row = {"plugin_id":plugin,"alert_ref":ref,"risk":int(risk),"confidence":int(confidence),
                 "count":min(1000,len(item.get("instances",[]))),
-                "reference":"https://www.zaproxy.org/docs/alerts/"+plugin+"/",
+                "reference":"https://www.zaproxy.org/docs/alerts/"+ref+"/",
                 "cwe": "CWE-"+cwe if re.fullmatch(r"[1-9][0-9]{0,5}",cwe) else None}
+            name = item.get("name",item.get("alert",""))
+            row.update(describe(ref,plugin,name if isinstance(name,str) else "",int(risk),int(confidence)))
+            if ref in alerts:
+                row["count"] = min(1000, row["count"]+alerts[ref]["count"])
+                row["risk"] = max(row["risk"], alerts[ref]["risk"])
+                row["risk_label"] = {0:"情報",1:"低",2:"中",3:"高"}[row["risk"]]
+            alerts[ref] = row
     return list(alerts.values())[:100]
 
 

@@ -328,8 +328,11 @@ def as_jsonld(report):
     document["schema:hasPart"].extend(ai_lod_parts(report, audit_id))
     document["schema:hasPart"].extend(defense_lod_parts(report, audit_id))
     for item in report.get("zap_review", {}).get("alerts", []):
-        document["schema:hasPart"].append({"@id":audit_id+":zap:"+item["plugin_id"],
-            "@type":"schema:Observation","schema:name":"ZAP passive "+item["plugin_id"],
+        document["schema:hasPart"].append({"@id":audit_id+":zap:"+item.get("alert_ref",item["plugin_id"]),
+            "@type":"schema:Observation","schema:name":item.get("title","ZAP passive "+item["plugin_id"]),
+            "schema:description":item.get("description",""),"schema:text":item.get("remediation",""),
+            "ca:riskLevel":item["risk"],"ca:riskLabel":item.get("risk_label",""),
+            "ca:confidence":item.get("confidence"),"ca:alertReference":item.get("alert_ref",item["plugin_id"]),
             "schema:value":item["count"],"dct:references":{"@id":item["reference"]}})
     for cve in report.get("manual_cves", []):
         document["schema:hasPart"].append({"@type":"schema:PropertyValue",

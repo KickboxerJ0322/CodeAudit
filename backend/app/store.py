@@ -65,6 +65,16 @@ def usage_status(settings, used_today, reserved_budget_usd, active_audits):
         "budget_is_reservation": True,
     }
 
+def web_usage_status(settings, control, used_host, now):
+    day = day_key(now)
+    used_global = control.get("global_count", 0) if control.get("day") == day else 0
+    limit, _ = settings.effective_limits(now)
+    active = sum(deadline > now for deadline in control.get("active", {}).values())
+    return {"day_jst":day,"global_used":used_global,"global_limit":10,
+        "global_remaining":max(0,10-used_global),"host_used":used_host,"host_limit":limit,
+        "host_remaining":None if used_host is None else max(0,limit-used_host),
+        "active_audits":active,"concurrency":settings.concurrency,"shared_between_modes":True}
+
 
 class SQLiteStore:
     def __init__(self, settings: Settings):

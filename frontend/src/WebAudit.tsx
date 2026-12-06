@@ -15,7 +15,9 @@ type RiskLookup = { candidate_count: number; truncated: boolean; incomplete: boo
 type AIReview = { state: string; model: string; candidate_count: number; tokens: number | null; message: string; generated_at: string | null; recommendations: { rank: number; id: string; title: string; guidance: string; kind: string }[] };
 type DefenseRef = {kind: 'check' | 'library' | 'advisory' | 'cve'; id: string};
 type DefenseLookup = {mapping_version: string; ontology_version: string; recommendations: {technique_id: string; name: string; label_ja: string; source_url: string; guidance: string; evidence_count: number; evidence_truncated: boolean; evidence_refs: DefenseRef[]}[]};
-type Report = { zap_review?: {state:string; alerts:{plugin_id:string;risk:number;count:number;cwe:string|null;reference:string}[]}; defense_lookup?: DefenseLookup; ai_review?: AIReview; risk_lookup?: RiskLookup; library_lookup?: LibraryLookup; checks?: Check[]; ruleset_version?: string; origin: string; audited_at: string; http_status: number; tls_version: string | null; certificate_days_remaining: number | null; scope: string; limitations: string[]; findings: Finding[] };
+export type ZapReview = {state:string; alerts:{plugin_id:string;alert_ref?:string;risk:number;count:number;cwe:string|null;reference:string;title?:string;description?:string;remediation?:string;risk_label?:string;confidence_label?:string}[]};
+export type WebUsage = {day_jst:string;global_used:number;global_limit:number;global_remaining:number;host_used:number|null;host_limit:number;host_remaining:number|null;active_audits:number;concurrency:number;target:string|null};
+type Report = { zap_review?: ZapReview; defense_lookup?: DefenseLookup; ai_review?: AIReview; risk_lookup?: RiskLookup; library_lookup?: LibraryLookup; checks?: Check[]; ruleset_version?: string; origin: string; audited_at: string; http_status: number; tls_version: string | null; certificate_days_remaining: number | null; scope: string; limitations: string[]; findings: Finding[] };
 type Audit = { id: string; status: string; message: string; report: Report | null };
 const terminal = ['completed', 'partial', 'failed', 'rejected'];
 
@@ -33,6 +35,10 @@ function save(blob: Blob, name: string) {
 export default function WebAudit({ publicMode = false }: { publicMode?: boolean }) {
   const prefix = publicMode ? "/api/public" : "/api/web";
   const originId = publicMode ? "public-origin" : "web-origin";
+  const [usage, setUsage] = useState<WebUsage>();
+  const [usageTarget, setUsageTarget] = useState("");
+  const [usageRefresh, setUsageRefresh] = useState(0);
+  const [usageFailed, setUsageFailed] = useState(false);
   const [manualLibraries, setManualLibraries] = useState("");
   const [manualCves, setManualCves] = useState("");
   const [enabled, setEnabled] = useState<boolean>();
@@ -45,6 +51,22 @@ export default function WebAudit({ publicMode = false }: { publicMode?: boolean 
   const [audit, setAudit] = useState<Audit>();
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState('');
+  useEffect(() => {
+    const controller = new AbortController();
+    let target = '';
+    try {
+      const candidate = new URL(usageTarget);
+      if (candidate.protocol === 'https:' && !candidate.username && !candidate.password && !candidate.port && candidate.pathname === '/' && !candidate.search && !candidate.hash) target = candidate.origin;
+    } catch { /* An incomplete URL still shows global usage. */ }
+    setUsage(undefined); setUsageFailed(false);
+    const refresh = () => api<WebUsage>(prefix + '/usage' + (target ? '?url='+encodeURIComponent(target) : ''),
+      {signal:AbortSignal.any([controller.signal,AbortSignal.timeout(15000)])})
+      .then(value => {if (!controller.signal.aborted) {setUsage(value);setUsageFailed(false);}})
+      .catch(() => {if (!controller.signal.aborted) {setUsage(undefined);setUsageFailed(true);}});
+    void refresh();
+    const timer = setInterval(refresh,30000);
+    return () => {controller.abort();clearInterval(timer);};
+  }, [prefix, usageTarget, usageRefresh]);
   useEffect(() => {
     const controller = new AbortController();
     api<{ enabled: boolean }>(prefix + '/config', { signal: AbortSignal.any([controller.signal, AbortSignal.timeout(15000)]) })
@@ -64,6 +86,7 @@ export default function WebAudit({ publicMode = false }: { publicMode?: boolean 
         });
         if (stopped) return;
         setAudit(value); setPollFailed(false);
+        if (terminal.includes(value.status)) setUsageRefresh(v => v+1);
         if (!terminal.includes(value.status)) timer = setTimeout(poll, 3000);
       } catch {
         if (!stopped) { setPollFailed(true); setError('状態を取得できません。画面を再読み込みせず、再取得してください。'); }
@@ -84,7 +107,7 @@ export default function WebAudit({ publicMode = false }: { publicMode?: boolean 
         });
         setTicket(value); setAudit(undefined); setPollFailed(false);
       } catch (e) { setError(e instanceof Error ? e.message : '検査を開始できません。'); }
-      finally { setBusy(false); }
+      finally { setBusy(false); setUsageRefresh(v => v+1); }
       return;
     }
     setBusy(true); setError(''); setChallenge(undefined); setConsent(false);
@@ -92,7 +115,7 @@ export default function WebAudit({ publicMode = false }: { publicMode?: boolean 
       const value = await api<Challenge>(prefix + '/challenge', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ url: url.trim() }) });
       setChallenge(value);
     } catch (e) { setError(e instanceof Error ? e.message : '確認コードを発行できません。'); }
-    finally { setBusy(false); }
+    finally { setBusy(false); setUsageRefresh(v => v+1); }
   }
   async function restore(file?: File) {
     if (!file || publicMode) return;
@@ -105,9 +128,9 @@ export default function WebAudit({ publicMode = false }: { publicMode?: boolean 
         method:'POST', headers:{'Content-Type':'application/json'},
         body:JSON.stringify({url:data.origin,ticket:data.ticket,authorized:true})
       });
-      setChallenge(value); setUrl(value.origin); setConsent(false);
+      setChallenge(value); setUrl(value.origin); setUsageTarget(value.origin); setConsent(false);
     } catch (e) { setError(e instanceof Error ? e.message : '再利用コードを読み込めません'); }
-    finally { setBusy(false); }
+    finally { setBusy(false); setUsageRefresh(v => v+1); }
   }
   async function start() {
     if (!challenge || !consent || busy || ticket) return;
@@ -122,7 +145,7 @@ export default function WebAudit({ publicMode = false }: { publicMode?: boolean 
       const value = await api<Ticket>(prefix + '/audits', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ url: challenge.origin, ticket: challenge.ticket, authorized: consent, scope_version: "https-root-web-2", libraries, cves }) });
       setTicket(value); setAudit(undefined); setPollFailed(false);
     } catch (e) { setError(e instanceof Error ? e.message : '検査を開始できません。'); }
-    finally { setBusy(false); }
+    finally { setBusy(false); setUsageRefresh(v => v+1); }
   }
   async function download(format: 'json' | 'jsonld' | 'ttl') {
     if (!ticket) return;
@@ -138,9 +161,10 @@ export default function WebAudit({ publicMode = false }: { publicMode?: boolean 
     <section className="input-card">
       {publicMode && <><h2>PUBLIC AUDIT</h2><p className="muted">確認コード不要。公開HTTPSトップページの通常GET 1回から安全設定と既知の脆弱性候補を確認します。下層ページやログイン後は対象外です。</p></>}
       {enabled !== true && <p role="status" className="notice">{enabled === undefined ? '受付状態を確認中…' : 'Web監査は現在停止中です。管理者による専用実行環境の準備が必要です。'}</p>}
+      <WebUsagePanel usage={usage} failed={usageFailed} onRefresh={() => {setUsageTarget(url.trim());setUsageRefresh(v => v+1);}}/>
       {!ticket && <form onSubmit={issue}>
         <label htmlFor={originId}>検査対象のWebサイトURL</label>
-        <div className="input-row"><input id={originId} type="url" value={url} onChange={e => { setUrl(e.target.value); setChallenge(undefined); setConsent(false); setError(''); }} placeholder="https://example.com/" required maxLength={300} disabled={busy}/><button className="primary" disabled={enabled !== true || busy || (publicMode && !consent)}>{publicMode ? "公開情報チェック開始 →" : "確認コードを発行"}</button></div>
+        <div className="input-row"><input id={originId} type="url" value={url} onChange={e => { setUrl(e.target.value); setChallenge(undefined); setConsent(false); setError(''); }} placeholder="https://example.com/" required maxLength={300} disabled={busy} onBlur={() => setUsageTarget(url.trim())}/><button className="primary" disabled={enabled !== true || busy || (publicMode && !consent)}>{publicMode ? "公開情報チェック開始 →" : "確認コードを発行"}</button></div>
         {publicMode && <label className="muted"><input type="checkbox" checked={consent} onChange={e => setConsent(e.target.checked)}/> 公開トップページの通常取得のみで、ログイン・巡回・攻撃的検査はしない範囲を確認しました。ライブラリ名・版はOSVへ、CVE番号はNVD・FIRSTへ、AI有効時は限定観測データのみGeminiへ送信します。サイトの利用条件を尊重して利用します。</label>}
       </form>}
       {!publicMode && !ticket && <div className="actions"><label className="muted">保存した90日間再利用コードを読み込む<input type="file" accept=".json,application/json" disabled={busy} onChange={e => void restore(e.target.files?.[0])}/></label></div>}
@@ -166,7 +190,7 @@ export default function WebAudit({ publicMode = false }: { publicMode?: boolean 
         <div className="actions"><button className="secondary" onClick={() => void download('json')}>JSON ↓</button><button className="secondary" onClick={() => void download('jsonld')}>JSON-LD ↓</button><button className="secondary" onClick={() => void download('ttl')}>Turtle (.ttl) ↓</button></div>
       </section>
       <LodGraphView graph={webGraph(report)}/>
-      {report.zap_review && <section className="panel"><h2>ZAPパッシブ解析</h2><p className="muted">取得済みのトップページ応答のみを追加通信なしで解析します。検出は確認候補であり、攻撃の成立を証明しません。</p><p>実行状態：{report.zap_review.state === 'completed' ? '完了' : report.zap_review.state === 'error' ? '未完了' : '対象外'}</p>{report.zap_review.alerts.map(a => <p key={a.plugin_id}><a href={a.reference} target="_blank" rel="noopener noreferrer">ZAP {a.plugin_id}</a> · リスク区分 {a.risk} · {a.count}件 {a.cwe}</p>)}</section>}
+      <ZapResults review={report.zap_review}/>
       <WebCheckResults checks={report.checks} version={report.ruleset_version}/>
       <LibraryResults lookup={report.library_lookup}/>
       <RiskResults lookup={report.risk_lookup}/>
@@ -297,5 +321,36 @@ export function DefenseResults({lookup, checks, libraries}: {lookup?: DefenseLoo
       </article>)}
     </>}
     <p className="muted">出典：<a href="https://d3fend.mitre.org/resources/ontology/" target="_blank" rel="noopener noreferrer">MITRE D3FEND Ontology Resources</a>。技術名・ID・URIを参照し、日本語の説明と関連付けはCodeAuditが作成しています。</p>
+  </section>;
+}
+
+export function WebUsagePanel({usage, failed=false, onRefresh}: {usage?:WebUsage; failed?:boolean; onRefresh?:()=>void}) {
+  return <div className="usage-summary" aria-live="polite">
+    <h3>本日の利用回数（PublicAudit・WebAudit共通）</h3>
+    {!usage ? <p>{failed ? '利用回数を取得できません。再取得してください。' : '利用回数を確認中…'}</p> : <>
+      <p><strong>サービス全体：{usage.global_used} / {usage.global_limit}回</strong>（残り{usage.global_remaining}回）</p>
+      {usage.target && usage.host_used !== null ? <p><code>{usage.target}</code><br/><strong>このホスト：{usage.host_used} / {usage.host_limit}回</strong>（残り{usage.host_remaining}回）</p> : <p>ホスト別の回数はURL入力後に表示します。</p>}
+      <p>同時実行：{usage.active_audits} / {usage.concurrency}件 · 判定日：{usage.day_jst}（日本時間）</p>
+    </>}
+    <p className="muted">両機能で上限を共有します。受付済みの検査を集計し、失敗も回数に含みます。日本時間0時に更新、表示は30秒ごとに再取得します。</p>
+    <button type="button" className="secondary" onClick={onRefresh}>利用回数を再取得</button>
+  </div>;
+}
+
+export function ZapResults({review}: {review?:ZapReview}) {
+  if (!review) return null;
+  const riskLabels = ['情報','低','中','高'];
+  return <section className="panel"><h2>ZAPパッシブ解析</h2>
+    <p className="muted">取得済みのトップページ応答だけを追加通信なしで解析します。指摘は確認候補であり、攻撃の成立を証明しません。</p>
+    <p>実行状態：{review.state === 'completed' ? '完了' : review.state === 'error' ? '未完了' : '対象外'}</p>
+    {review.state === 'completed' && !review.alerts.length && <p>今回の解析で確認候補はありません。サイト全体の安全性を保証するものではありません。</p>}
+    {review.alerts.map(a => <article className="panel" key={a.alert_ref ?? a.plugin_id}>
+      <h3>{a.title ?? 'ZAP '+(a.alert_ref ?? a.plugin_id)+'：詳細未記録'}</h3>
+      <p><span className="badge">重要度：{a.risk_label ?? riskLabels[a.risk] ?? '未記録'}</span> · {a.count}件 {a.cwe} {a.confidence_label ? '· 確信度：'+a.confidence_label : ''}</p>
+      <p>{a.description ?? '旧レポートには日本語の詳細がありません。再監査すると詳細を取得できます。'}</p>
+      <h4>改善案</h4><p>{a.remediation ?? '公式ルールの内容を確認し、対象の用途と照らし合わせてください。'}</p>
+      {a.risk === 0 && <p className="muted">「情報」は参考案内です。対応が必須とは限りません。</p>}
+      <a href={a.reference} target="_blank" rel="noopener noreferrer">ZAP公式資料：{a.alert_ref ?? a.plugin_id}</a>
+    </article>)}
   </section>;
 }

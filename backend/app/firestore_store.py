@@ -5,7 +5,7 @@ import time
 from datetime import datetime, timedelta, timezone
 
 from google.cloud import firestore
-from app.store import AdmissionError, TERMINAL, day_key, new_audit, usage_status
+from app.store import AdmissionError, TERMINAL, day_key, new_audit, usage_status, web_usage_status
 
 
 class FirestoreStore:
@@ -81,6 +81,19 @@ class FirestoreStore:
         reserved = control.get('budget', 0) if control.get('day') == day else 0
         active = sum(deadline > now for deadline in control.get('active', {}).values())
         return usage_status(self.settings, quota.get('count', 0), reserved, active)
+
+    def web_usage(self, origin=None):
+        now = time.time()
+        quota_ref = None
+        if origin is not None:
+            ident = hmac.new(self.settings.identity_salt.get_secret_value().encode(), origin.encode(), hashlib.sha256).hexdigest()
+            quota_ref = self.client.collection("quotas").document(day_key(now)+"-"+ident)
+        @firestore.transactional
+        def read(tx):
+            control = self.coordinator.get(transaction=tx).to_dict() or {}
+            quota = quota_ref.get(transaction=tx).to_dict() or {} if quota_ref is not None else {}
+            return web_usage_status(self.settings,control,quota.get("count",0) if quota_ref is not None else None,now)
+        return read(self.client.transaction())
 
     def get(self, audit_id):
         row = self.audits.document(audit_id).get().to_dict()
